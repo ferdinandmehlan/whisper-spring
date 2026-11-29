@@ -1,7 +1,6 @@
 {
   "name": "whisper-spring-server-ui",
   "private": true,
-  "version": "0.2.0",
   "type": "module",
   "imports": {
     "#/*": "./src/*"

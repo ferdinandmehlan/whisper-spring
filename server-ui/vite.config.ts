@@ -1,13 +1,8 @@
-import { readFileSync } from 'node:fs';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 
-const { version } = JSON.parse(
-  readFileSync(new URL('./package.json', import.meta.url), 'utf-8')
-) as {
-  version: string;
-};
+const version = process.env.APP_VERSION ?? 'dev';
 
 export default defineConfig({
   define: {

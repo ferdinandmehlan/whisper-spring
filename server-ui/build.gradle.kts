@@ -67,6 +67,7 @@ tasks.register<PnpmTask>("dev") {
     group = "build"
     description = "Start the development server"
     dependsOn("pnpmInstall")
+    environment.put("APP_VERSION", libs.versions.project.get())
     args = listOf("dev")
 }
 
@@ -75,8 +76,9 @@ tasks.register<PnpmTask>("compile") {
     description = "Build the Svelte application for production"
     dependsOn("pnpmInstall")
     inputs.files(inputFiles())
-    outputs.dir("$projectDir/build") // Add this line
-    outputs.dir("$projectDir/.svelte-kit/output") // Add this for incremental
+    outputs.dir("$projectDir/build")
+    outputs.dir("$projectDir/.svelte-kit/output")
+    environment.put("APP_VERSION", libs.versions.project.get())
     args = listOf("build")
 }
 

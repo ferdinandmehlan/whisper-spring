@@ -9,7 +9,7 @@ declare global {
     // interface Platform {}
   }
 
-  /** Injected by vite.config.ts from package.json. */
+  /** Injected by vite.config.ts from the APP_VERSION env var set by Gradle. */
   const __APP_VERSION__: string;
 }
 
