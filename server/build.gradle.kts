@@ -45,8 +45,7 @@ tasks.register<Copy>("copyUIFiles") {
         delete("$projectDir/build/resources/main/static")
     }
     from("$rootDir/server-ui/build") {
-        // Spotless keeps its intermediate results in the same build directory.
-        exclude("spotless-clean/**", "spotless-lints/**")
+        exclude("spotless-clean/**", "spotless-lints/**", "playwright/**", "reports/**")
     }
     into("$projectDir/build/resources/main/static")
 }

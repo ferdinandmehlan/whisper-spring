@@ -4,7 +4,7 @@ java = "25"
 spotless = "8.12.0"
 download = "5.7.0"
 docker-compose = "0.17.21"
-node-gradle = "7.1.0"
+pnpm-gradle = "1.0.0"
 spring-boot = "4.2.0"
 spring-ai = "2.1.0"
 springdoc = "3.2.1"
@@ -37,5 +37,5 @@ spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
 download = { id = "de.undercouch.download", version.ref = "download" }
 springBoot = { id = "org.springframework.boot", version.ref = "spring-boot" }
 dockerCompose = { id = "com.avast.gradle.docker-compose", version.ref = "docker-compose" }
-nodeGradle = { id = "com.github.node-gradle.node", version.ref = "node-gradle" }
+pnpmGradle = { id = "de.cronn.gradle-pnpm-plugin", version.ref = "pnpm-gradle" }
 versionCatalogUpdate = { id = "nl.littlerobots.version-catalog-update", version.ref = "versionCatalogUpdate" }

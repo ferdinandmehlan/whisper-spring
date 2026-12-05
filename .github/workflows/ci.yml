@@ -35,13 +35,12 @@ jobs:
         with:
           dependency-graph: generate-and-submit
 
-      - name: Cache node, pnpm and Playwright installations
+      - name: Cache pnpm and Playwright installations
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            .gradle/nodejs
-            .gradle/pnpm
-            .gradle/playwright
+            server-ui/.gradle/pnpm
+            server-ui/.gradle/playwright
             server-ui/node_modules
           key: node-toolchain-${{ runner.os }}-${{ hashFiles('server-ui/pnpm-lock.yaml') }}
           restore-keys: |
@@ -66,4 +65,5 @@ jobs:
             server/build/reports/
             server/build/test-results/
             server/data/test/output/
-            server-ui/test-results/
+            server-ui/build/playwright/
+            server-ui/build/reports/playwright/

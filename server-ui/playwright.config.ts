@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
-  testDir: 'e2e',
+  testDir: 'tests',
   use: {
     // Base URL to use in actions like `await page.goto('/')`.
     baseURL: 'http://localhost:8080',

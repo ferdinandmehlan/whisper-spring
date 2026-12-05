@@ -15,7 +15,7 @@
       "#/*": ["./src/*"]
     }
   },
-  "include": ["src", "test", "*"],
+  "include": ["src", "tests", "*"],
   "exclude": ["src/service-worker"]
   // Path aliases are handled by https://svelte.dev/docs/kit/configuration#alias
   // except `#lib` which is handled by https://svelte.dev/docs/kit/$lib

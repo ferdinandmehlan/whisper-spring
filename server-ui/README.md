@@ -13,16 +13,16 @@ All pnpm and other tasks are wrapped by gradle to build on the projects incremen
 | `./gradlew :server-ui:clean`              | Clean build artifacts, caches, and generated files |
 | `./gradlew :server-ui:compile`            | Build the Svelte application for production        |
 | `./gradlew :server-ui:dev`                | Start the development server                       |
-| `./gradlew :server-ui:check`              | Run all tests and formatting checks                |
+| `./gradlew :server-ui:check`              | Run all checks and tests                            |
 | `./gradlew :server-ui:build`              | Execute tests and build application artifacts      |
 | `./gradlew :server-ui:updateDependencies` | Update project dependencies                        |
-| `./gradlew :server-ui:formatCheck`        | Check code formatting with Prettier                |
-| `./gradlew :server-ui:format`             | Format code using Prettier                         |
-| `./gradlew :server-ui:lintCheck`          | Run ESLint to check code quality                   |
-| `./gradlew :server-ui:lint`               | Run ESLint to fix code quality issues              |
+| `./gradlew :server-ui:prettierCheck`      | Check code formatting with Prettier                |
+| `./gradlew :server-ui:prettierFix`        | Format code using Prettier                         |
+| `./gradlew :server-ui:eslintCheck`        | Run ESLint to check code quality                   |
+| `./gradlew :server-ui:eslintFix`          | Run ESLint to fix code quality issues              |
 | `./gradlew :server-ui:svelteCheck`        | Run Svelte type checking                           |
-| `./gradlew :server-ui:playwright`         | Run Playwright tests                               |
-| `./gradlew :server-ui:playwrightUi`       | Open Playwright interactive UI                     |
+| `./gradlew :server-ui:playwrightTest`      | Run Playwright tests                               |
+| `./gradlew :server-ui:playwrightTest --ui`| Open Playwright interactive UI                     |
 
 ## Development
 
