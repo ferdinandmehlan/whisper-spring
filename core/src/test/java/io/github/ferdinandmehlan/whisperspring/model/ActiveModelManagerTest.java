@@ -61,6 +61,11 @@ class ActiveModelManagerTest {
     }
 
     @Test
+    void testReportsTheScannedDirectory() {
+        assertThat(manager.modelDirectory()).isEqualTo(modelDirectory);
+    }
+
+    @Test
     void testNothingIsLoadedUntilTheFirstAcquire() {
         assertThat(loaded).isEmpty();
         assertThat(manager.activeId()).isNull();

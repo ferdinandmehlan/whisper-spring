@@ -91,8 +91,20 @@ dockerCompose {
         useComposeFiles = listOf("../compose-cuda.yaml")
         environment.put("TAG", project.findProperty("TAG") ?: "dev-cuda")
     }
+
+    // The Playwright suite runs against a variant stack layered with
+    // compose-e2e.yaml, whose local model fixture keeps the download tests
+    // small, deterministic and offline.
+    val e2e = nested("e2e")
+    e2e.useComposeFiles =
+        if (project.hasProperty("cuda")) {
+            listOf("../compose-cuda.yaml", "../compose-e2e.yaml")
+        } else {
+            listOf("../compose.yaml", "../compose-e2e.yaml")
+        }
+    e2e.environment.put("TAG", project.findProperty("TAG") ?: (if (project.hasProperty("cuda")) "dev-cuda" else "dev"))
 }
 
-tasks.named("composeBuild") {
-    dependsOn("bootJar")
+listOf("composeBuild", "e2eComposeBuild").forEach {
+    tasks.named(it) { dependsOn("bootJar") }
 }

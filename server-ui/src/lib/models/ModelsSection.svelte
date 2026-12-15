@@ -55,6 +55,19 @@
       <dt>used</dt>
       <dd class="app-mono">{formatBytes(models.totalBytes)}</dd>
     </div>
+    {#if models.inFlight}
+      {@const transfer = models.inFlight.download}
+      {@const total = transfer?.bytesTotal ?? models.inFlight.sizeBytes}
+      <div class="app-kv-row">
+        <dt>downloading</dt>
+        <dd class="app-mono">
+          {models.inFlight.id}
+          {#if total}
+            · {Math.min(100, Math.round((transfer!.bytesDone / total) * 100))}%
+          {/if}
+        </dd>
+      </div>
+    {/if}
   </dl>
 </section>
 

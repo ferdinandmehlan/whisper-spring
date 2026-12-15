@@ -3,6 +3,7 @@
   import { useInspector } from '#/lib/layout/inspector.svelte';
   import { formatBytes } from '#/lib/components/format';
   import { models } from '#/lib/models/models.svelte';
+  import AvailableTable from '#/lib/models/AvailableTable.svelte';
   import StorageHead from '#/lib/models/StorageHead.svelte';
   import CatalogError from '#/lib/models/CatalogError.svelte';
   import CatalogTable from '#/lib/models/CatalogTable.svelte';
@@ -38,6 +39,7 @@
     <CatalogError />
   {:else}
     <CatalogTable />
+    <AvailableTable />
   {/if}
 
   <SwitchingNote />
