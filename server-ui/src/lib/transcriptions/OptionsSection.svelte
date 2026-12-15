@@ -4,6 +4,7 @@
   import Select from '#/lib/components/Select.svelte';
   import Slider from '#/lib/components/Slider.svelte';
   import Switch from '#/lib/components/Switch.svelte';
+  import ModelSelect from '#/lib/models/ModelSelect.svelte';
   import { options } from '#/lib/transcriptions/options.svelte';
 
   const LANGUAGES: { value: string; label: string }[] = [
@@ -39,6 +40,18 @@
 
 <section class="app-block" role="group" aria-labelledby="options-general">
   <h3 class="app-eyebrow" id="options-general">general</h3>
+
+  <div class="app-field">
+    <span class="app-sub">model</span>
+    <ModelSelect
+      ariaLabel="Model"
+      bind:value={options.settings.model}
+      onchange={() => options.persist()}
+    />
+    {#if !options.settings.model}
+      <span class="app-hint">required — pick a model before transcribing</span>
+    {/if}
+  </div>
 
   <div class="app-field">
     <span class="app-sub">language</span>

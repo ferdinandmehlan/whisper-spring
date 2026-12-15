@@ -10,7 +10,9 @@ It offers autoconfigured services, loads the whisper.cpp native library you prov
 - **Bring your own binaries**: No native libraries are bundled. Point `whisper.native-library-path` at a
   whisper.cpp build that matches your platform — CPU or CUDA, Linux, macOS or Windows.
 - **Memory Safety**: Arena-based memory management ensures proper cleanup of native resources
-- **Spring AI Audio Provider**: Ready-to-use Spring AI compatible `WhisperTranscriptionModel` provider for transcription operations
+- **Spring AI Audio Provider**: Ready-to-use Spring AI compatible `WhisperTranscriptionModel` for transcription off a leased model
+- **Multi-model runtime**: A model directory scanned per request, model ids taken from file names, one
+  lazily-loaded resident model that swaps on demand, and a fair FIFO queue while it is held
 - **Flexible Configuration**: Extensive parameter customization for transcription
 - **Platform Independent**: Any platform and backend that whisper.cpp can be built for
 - **Spring Integration**: Full integration with Spring's dependency injection and configuration systems
@@ -83,22 +85,32 @@ The following shared libraries have to be placed in the same directory:
 
 ### Configuration
 
-Set the native library path to either the whisper library file or the directory that contains it:
+Point the model directory at a folder of whisper model files (`ggml-*.bin`) and set the native
+library path to either the whisper library file or the directory that contains it:
 
 ```yaml
 whisper:
-  model-path: models/ggml-tiny.bin
+  model-dir: models
   native-library-path: /opt/whisper/lib
 ```
 
-The property can also be set as the system property `whisper.native-library-path` or the environment
-variable `WHISPER_NATIVE_LIBRARY_PATH`:
+The legacy `whisper.model-path` still works: its parent directory is then used as the model
+directory, so existing deployments keep running without a config change. Both properties also
+resolve from the environment (`WHISPER_MODEL_DIR`, `WHISPER_NATIVE_LIBRARY_PATH`).
 
 ```sh
 java -Dwhisper.native-library-path=/opt/whisper/lib \
      --enable-native-access=ALL-UNNAMED \
      -jar application.jar
 ```
+
+The autoconfiguration creates an `ActiveModelManager` when both the native library and a model
+location are configured. Nothing loads at startup: the manager scans the directory per request,
+a model id is the file name minus its extension, and the model named in a request is loaded
+lazily. One model is resident at a time — asking for a different id swaps the resident model,
+with the new model loading first and the old one closing only after that succeeded. While a
+model is held, other callers wait in a fair FIFO queue; they are never rejected. The optional
+`onWaiting` callback of `acquire` reports that queueing before the wait actually happens.
 
 The startup log prints the resolved library path, the platform and the version reported by
 `whisper_version()`, so an incompatible library is visible immediately.
@@ -107,29 +119,44 @@ The startup log prints the resolved library path, the platform and the version r
 
 ### Basic Transcription
 
-Configure the model location and the native library location to automatically load
+Configure the model directory and the native library location, then let the manager lease the
+model the call names:
 
 ```yaml
 whisper:
-  model-path: models/ggml-tiny.bin
+  model-dir: models
   native-library-path: /opt/whisper/lib
 ```
-
-Then inject the `WhisperTranscriptionModel` into your Spring components:
 
 ```java
 @Service
 public class TranscriptionService {
 
     @Autowired
-    private WhisperTranscriptionModel model;
+    private ActiveModelManager models;
 
-    public String transcribeAudio(File audioFile) throws IOException {
+    @Autowired
+    private WaveService waveService;
+
+    public String transcribeAudio(File audioFile) throws Exception {
         FileSystemResource audioResource = new FileSystemResource(audioFile);
-        return model.transcribe(audioResource);
+        float[] samples = waveService.toWaveSamples(audioResource);
+        // The id is the model file name without extension: models/ggml-tiny.bin -> "ggml-tiny".
+        try (ActiveModel lease = models.acquire("ggml-tiny", "transcription", null)) {
+            WhisperTranscriptionModel model =
+                    new WhisperTranscriptionModel(waveService, lease.context());
+            WhisperTranscription transcription =
+                    model.call(samples, new WhisperTranscriptionOptions());
+            return transcription.getText();
+        }
     }
 }
 ```
+
+`acquire` blocks while the model is used elsewhere (the `onWaiting` callback fires once when
+that happens) and swaps the resident model if the id differs from the loaded one; closing the
+lease lets the next waiter in. `models.listModels()` and `models.findModel(id)` answer what is
+available before anything is asked for.
 
 ### Advanced Configuration
 
@@ -140,9 +167,12 @@ Customize transcription parameters using `WhisperTranscribeConfig`:
 public class AdvancedTranscriptionService {
 
     @Autowired
-    private WhisperTranscriptionModel model;
+    private ActiveModelManager models;
 
-    public String transcribeWithCustomParams(File audioFile) {
+    @Autowired
+    private WaveService waveService;
+
+    public String transcribeWithCustomParams(File audioFile) throws Exception {
         // Configure transcription parameters
         WhisperTranscriptionOptions options = new WhisperTranscriptionOptions();
         options.language = "en";
@@ -152,7 +182,12 @@ public class AdvancedTranscriptionService {
         options.temperatureInc = 0.2f;
 
         FileSystemResource audioResource = new FileSystemResource(audioFile);
-        return model.transcribe(audioResource, options);
+        float[] samples = waveService.toWaveSamples(audioResource);
+        try (ActiveModel lease = models.acquire("ggml-tiny", "transcription", null)) {
+            WhisperTranscriptionModel model =
+                    new WhisperTranscriptionModel(waveService, lease.context());
+            return model.call(samples, options).getText();
+        }
     }
 }
 ```

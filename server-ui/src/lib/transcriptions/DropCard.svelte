@@ -3,6 +3,7 @@
   import Button from '#/lib/components/Button.svelte';
   import IconButton from '#/lib/components/IconButton.svelte';
   import TextArea from '#/lib/components/TextArea.svelte';
+  import { options } from '#/lib/transcriptions/options.svelte';
   import { transcription } from '#/lib/transcriptions/transcriptions.svelte';
   import { formatBytes } from '#/lib/components/format';
 
@@ -47,7 +48,11 @@
         <Icon name="upload" size={14} />
         Change file
       </Button>
-      <Button variant="primary" disabled={transcription.isLoading} onclick={submit}>
+      <Button
+        variant="primary"
+        disabled={transcription.isLoading || !options.settings.model}
+        onclick={submit}
+      >
         {transcription.isLoading ? 'Transcribing…' : 'Transcribe'}
       </Button>
     </div>

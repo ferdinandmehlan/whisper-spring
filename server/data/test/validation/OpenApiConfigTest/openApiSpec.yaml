@@ -25,12 +25,42 @@ paths:
                 - $ref: "#/components/schemas/TranscriptionResponse"
                 - type: array
                   items:
-                    $ref: "#/components/schemas/ServerSentEventTranscriptionEvent"
+                    $ref: "#/components/schemas/ServerSentEventObject"
+  /v1/models:
+    get:
+      tags:
+      - v-1-model-controller
+      operationId: models
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/V1ModelList"
+  /v1/models/{id}:
+    get:
+      tags:
+      - v-1-model-controller
+      operationId: model
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/V1Model"
   /api/models:
     get:
       tags:
       - model-controller
-      operationId: models
+      operationId: models_1
       responses:
         "200":
           description: OK
@@ -47,6 +77,11 @@ components:
           type: string
           format: binary
           description: Audio file to transcribe
+        model:
+          type: string
+          description: "Identifier of the model to transcribe with, from GET /api/models"
+          example: ggml-tiny
+          minLength: 1
         stream:
           type: boolean
           default: false
@@ -157,7 +192,9 @@ components:
           description: Do not include timestamps in output
         fileNotEmpty:
           type: boolean
-    ServerSentEventTranscriptionEvent: {}
+      required:
+      - model
+    ServerSentEventObject: {}
     TranscriptionResponse:
       type: object
       properties:
@@ -192,35 +229,63 @@ components:
         probability:
           type: number
           format: float
+    V1Model:
+      type: object
+      properties:
+        id:
+          type: string
+        object:
+          type: string
+        created:
+          type: integer
+          format: int64
+        owned_by:
+          type: string
+    V1ModelList:
+      type: object
+      properties:
+        object:
+          type: string
+          description: Always 'list'
+          example: list
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/V1Model"
     ModelInfo:
       type: object
       properties:
         id:
           type: string
-          description: "Stable identifier of the model, derived from the model file\
-            \ name"
-          example: tiny
-        name:
-          type: string
-          description: "Display name of the model, the model file name without its\
-            \ extension"
+          description: "Identifier of the model, the model file name without its extension"
           example: ggml-tiny
         sizeBytes:
           type: integer
           format: int64
           description: "Size of the model file in bytes, null if the file cannot be\
             \ read"
-          example: 77691713
+          example: 77691777
+      required:
+      - id
     ModelListResponse:
       type: object
       properties:
         active:
           type: string
-          description: "Identifier of the model currently loaded into memory, null\
+          description: "Identifier of the model currently resident in memory, null\
             \ if no model is loaded"
-          example: tiny
+          example: ggml-tiny
+        inUse:
+          type: boolean
+          description: Whether the active model is currently held by a caller
+          example: false
+        holder:
+          type: string
+          description: "What kind of work holds the model, e.g. 'transcription' or\
+            \ 'live', null when free"
         models:
           type: array
-          description: "Models available to the server, empty if no model is loaded"
+          description: "Models available to the server, empty when the directory is\
+            \ missing or unsupported"
           items:
             $ref: "#/components/schemas/ModelInfo"

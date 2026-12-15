@@ -13,7 +13,10 @@
       <span class="app-eyebrow">last run</span>
       <span class="file">{submitted.fileName}</span>
       <span class="app-chip">{submitted.fileSize}</span>
-      {#if transcription.isLoading}
+      <span class="app-chip">{submitted.model}</span>
+      {#if transcription.waiting}
+        <span class="app-chip">waiting for model</span>
+      {:else if transcription.isLoading}
         <span class="app-chip">streaming</span>
       {/if}
     </div>

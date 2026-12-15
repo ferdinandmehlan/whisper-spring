@@ -1,14 +1,31 @@
 <script lang="ts">
+  import ModelSelect from '#/lib/models/ModelSelect.svelte';
   import { BLOCK_SIZE, SAMPLE_RATE, live } from '#/lib/live/live.svelte';
+  import { options } from '#/lib/transcriptions/options.svelte';
 
   const TICKS = 18;
   const trimmed = $derived(Math.min(1, live.level * 2.5));
   const lit = $derived(Math.round(trimmed * TICKS));
   const percent = $derived(Math.round(trimmed * 100));
+  const busy = $derived(live.isRecording || live.isConnecting);
 </script>
 
 <section class="app-block" role="group" aria-labelledby="live-general">
   <h3 class="app-eyebrow" id="live-general">general</h3>
+
+  <div class="app-field">
+    <span class="app-sub">model</span>
+    <ModelSelect
+      ariaLabel="Model"
+      bind:value={options.settings.model}
+      disabled={busy}
+      onchange={() => options.persist()}
+    />
+    {#if !options.settings.model}
+      <span class="app-hint">required — pick a model before recording</span>
+    {/if}
+  </div>
+
   <div class="app-field-head">
     <span class="app-sub">level</span>
     <span class="app-mono app-value">{percent}%</span>

@@ -29,13 +29,13 @@ which is an independent project providing optimized C++ implementations of Whisp
 2. Build the project and start as dockerized server:
 
    ```sh
-   ./gradlew compopseUp
+   ./gradlew composeUp
    ```
    
    Or with cuda acceleration
 
    ```sh
-   ./gradlew compopseUp -Pcuda
+   ./gradlew composeUp -Pcuda
    ```
 
 3. Use the Web-UI at http://localhost:8080 or transcribe an audio file directly:
@@ -43,6 +43,7 @@ which is an independent project providing optimized C++ implementations of Whisp
    ```sh
    curl -X POST http://localhost:8080/api/transcription \
      -F "file=@/audio/sample.wav" \
+     -F "model=ggml-tiny" \
      -F "responseFormat=json"
    ```
    
@@ -87,11 +88,11 @@ dependencies {
 }
 ```
 
-Configure the model location and the native library location to automatically load
+Configure the model directory and the native library location; models load on first use
 
 ```yaml
 whisper:
-  model-path: models/ggml-tiny.bin
+  model-dir: models
   native-library-path: /opt/whisper/lib
 ```
 
@@ -99,18 +100,28 @@ The core library ships no native binaries: build whisper.cpp with `-DBUILD_SHARE
 `native-library-path` at the resulting `libwhisper`/`ggml` libraries (file or directory). CUDA builds
 need the CUDA runtime to be installed separately. See the [core README](core/README.md) for details.
 
-Then use in your service:
+Then use in your service, naming the model each call should use:
 
 ```java
 @Service
 public class TranscriptionService {
 
     @Autowired
-    private WhisperTranscriptionModel model;
+    private ActiveModelManager models;
 
-    public String transcribeAudio(File audioFile) throws IOException {
+    @Autowired
+    private WaveService waveService;
+
+    public String transcribeAudio(File audioFile) throws Exception {
         FileSystemResource audioResource = new FileSystemResource(audioFile);
-        return model.transcribe(audioResource);
+        float[] samples = waveService.toWaveSamples(audioResource);
+        try (ActiveModel lease = models.acquire("ggml-tiny", "transcription", null)) {
+            WhisperTranscriptionModel model =
+                    new WhisperTranscriptionModel(waveService, lease.context());
+            WhisperTranscription result =
+                    model.call(samples, new WhisperTranscriptionOptions());
+            return result.getText();
+        }
     }
 }
 ```
@@ -128,28 +139,35 @@ Then transcribe via API:
 ```sh
   curl -X POST http://localhost:8080/api/transcription \
     -F "file=@sample.wav" \
+    -F "model=ggml-tiny" \
     -F "responseFormat=json"
 ```
 
-Or use the Web-UI at http://localhost:8080/
+Or use the Web-UI at http://localhost:8080/ — it lists the models the server found in its
+model directory, keeps your pick, and shows while a run waits for the model.
 
 ### Docker Image
 
 Alternatively the published docker image can be used like this:
 
 ```sh
-  docker run -p 8080:8080 -v ./models:/app/models ghcr.io/ferdinandmehlan/whisper-spring-server:0.2.0
+docker run -p 8080:8080 \
+  -e WHISPER_MODEL_DIR=/app/models \
+  -v ./models:/app/models \
+  ghcr.io/ferdinandmehlan/whisper-spring-server:0.2.0
 ```
 
 Alternatively with CUDA acceleration :
 
 ```bash
 docker run -p 8080:8080 \
+  -e WHISPER_MODEL_DIR=/app/models \
   -v ./models:/app/models \
   --gpus all \
   ghcr.io/ferdinandmehlan/whisper-spring-server:0.2.0-cuda
 ```
-Then use as above.
+Then use as above. Every request carries the model id, e.g. `-F "model=ggml-tiny"`, and the
+server lists what is on offer under `GET /v1/models`.
 
 ## License
 

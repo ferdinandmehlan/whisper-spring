@@ -14,6 +14,16 @@
   let fileInput = $state<HTMLInputElement | null>(null);
   let dragDepth = $state(0);
 
+  const statusLeft = $derived(
+    `${
+      transcription.phase === 'transcribing'
+        ? 'streaming'
+        : transcription.phase === 'waiting'
+          ? 'waiting for model'
+          : 'idle'
+    } · /api/transcription`
+  );
+
   function browse() {
     fileInput?.click();
   }
@@ -64,9 +74,7 @@
 
 <WorkArea
   crumb="transcription"
-  statusLeft={transcription.isLoading
-    ? 'streaming · /api/transcription'
-    : 'idle · /api/transcription'}
+  {statusLeft}
   statusRight={transcription.segments.length
     ? `${transcription.segments.length} segments · ${formatClock(transcription.segments.at(-1)?.end ?? 0)}`
     : 'no run yet'}
@@ -84,22 +92,22 @@
 
     {#if transcription.submitted}
       <RunHeader submitted={transcription.submitted} />
-
-      {#if transcription.error}
-        <div class="error" role="alert">
-          <Icon name="alert" size={15} />
-          <div>
-            <p class="error-text">{transcription.error}</p>
-            <p class="error-hint">
-              The server answered, but not with a transcript. Check that it is running and that a
-              model is loaded.
-            </p>
-          </div>
-        </div>
-      {/if}
-
-      <SegmentList />
     {/if}
+
+    {#if transcription.error}
+      <div class="error" role="alert">
+        <Icon name="alert" size={15} />
+        <div>
+          <p class="error-text">{transcription.error}</p>
+          <p class="error-hint">
+            The server answered, but not with a transcript. Check that it is running and that the
+            selected model exists there.
+          </p>
+        </div>
+      </div>
+    {/if}
+
+    <SegmentList />
 
     <input
       class="visually-hidden"

@@ -6,6 +6,7 @@ import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.util.Objects;
 import org.springframework.web.multipart.MultipartFile;
@@ -17,6 +18,12 @@ import org.springframework.web.multipart.MultipartFile;
 public record TranscriptionRequest(
         // File
         @Schema(description = "Audio file to transcribe") MultipartFile file,
+        // Model
+        @Schema(
+                description = "Identifier of the model to transcribe with, from GET /api/models",
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                example = "ggml-tiny")
+        @NotBlank(message = "Model is required") String model,
         // Streaming
         @Schema(description = "Stream partial results via SSE", defaultValue = "false")
         Boolean stream,
@@ -68,6 +75,8 @@ public record TranscriptionRequest(
         Boolean noTimestamps) {
 
     public TranscriptionRequest {
+        // The model is deliberately not defaulted: every request names the model it wants.
+
         stream = Objects.requireNonNullElse(stream, false);
 
         language = Objects.requireNonNullElse(language, "auto");

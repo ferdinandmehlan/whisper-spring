@@ -7,6 +7,8 @@
 
   onMount(() => {
     origin = window.location.origin;
+    // Fresh state: the resident model and its in-use flag change as people transcribe.
+    void models.refresh();
   });
 </script>
 
@@ -45,11 +47,18 @@
     <div class="app-row-label">
       <span class="app-row-title">Model</span>
       <span class="app-row-desc">
-        Loaded at startup, {formatBytes(models.loaded?.sizeBytes ?? null)}.
+        {#if models.inUse}
+          Held by a {models.holder ?? 'caller'} right now.
+        {:else}
+          Loaded on demand, {formatBytes(models.loaded?.sizeBytes ?? null)}.
+        {/if}
       </span>
     </div>
     <div class="app-row-control">
-      <span class="endpoint app-mono">{models.loaded?.name ?? '—'}</span>
+      <span class="endpoint app-mono">{models.active ?? '—'}</span>
+      {#if models.inUse}
+        <span class="app-chip">in use</span>
+      {/if}
     </div>
   </div>
 
@@ -61,8 +70,9 @@
     <div class="app-row-control">
       <div class="endpoints app-mono">
         <span>POST /api/transcription</span>
-        <span>WS /api/live</span>
+        <span>WS /api/live?model=&lt;id&gt;</span>
         <span>GET /api/models</span>
+        <span>GET /v1/models</span>
       </div>
     </div>
   </div>

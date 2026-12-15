@@ -14,8 +14,12 @@
     </div>
   {:else if models.loaded}
     <div class="card-line">
-      <span class="app-mono strong">{models.loaded.name}</span>
-      <span class="app-chip app-chip--solid">loaded</span>
+      <span class="app-mono strong">{models.active}</span>
+      {#if models.inUse}
+        <span class="app-chip">in use · {models.holder}</span>
+      {:else}
+        <span class="app-chip app-chip--solid">loaded</span>
+      {/if}
     </div>
     <dl class="app-kv">
       <div class="app-kv-row">
@@ -26,6 +30,12 @@
         <dt>id</dt>
         <dd class="app-mono">{models.loaded.id}</dd>
       </div>
+      {#if models.inUse}
+        <div class="app-kv-row">
+          <dt>held by</dt>
+          <dd class="app-mono">{models.holder ?? 'a caller'}</dd>
+        </div>
+      {/if}
     </dl>
   {:else}
     <div class="card-line">

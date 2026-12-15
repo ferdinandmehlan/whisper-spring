@@ -15,6 +15,8 @@
       </article>
     {/each}
   </div>
+{:else if transcription.waiting}
+  <p class="waiting app-mono">waiting for a free model…</p>
 {:else if transcription.isLoading}
   <p class="waiting app-mono">waiting for the first segment…</p>
 {/if}

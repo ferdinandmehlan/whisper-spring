@@ -1,4 +1,5 @@
 export interface TranscriptionSettings {
+  model: string;
   includeTimestamps: boolean;
   language: string;
   translate: boolean;
@@ -20,6 +21,7 @@ export interface TranscriptionSettings {
 
 /** Also what "restore defaults" writes back. */
 export const DEFAULT_SETTINGS: TranscriptionSettings = {
+  model: '',
   includeTimestamps: false,
   language: 'auto',
   translate: false,

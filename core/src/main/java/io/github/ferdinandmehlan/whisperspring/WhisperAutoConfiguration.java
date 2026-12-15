@@ -1,24 +1,37 @@
 package io.github.ferdinandmehlan.whisperspring;
 
-import io.github.ferdinandmehlan.whisperspring._native.WhisperNative;
 import io.github.ferdinandmehlan.whisperspring._native.loader.NativeLibrary;
 import io.github.ferdinandmehlan.whisperspring.audio.AudioDecoder;
 import io.github.ferdinandmehlan.whisperspring.audio.FfmpegAudioDecoder;
-import java.io.IOException;
+import io.github.ferdinandmehlan.whisperspring.model.ActiveModelManager;
+import io.github.ferdinandmehlan.whisperspring.model.ModelDirectoryScanner;
+import java.nio.file.Path;
 import java.util.Optional;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Condition;
+import org.springframework.context.annotation.ConditionContext;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.type.AnnotatedTypeMetadata;
+import org.springframework.util.StringUtils;
 
 /**
  * Autoconfiguration class for Whisper Spring integration.
- * Provides default beans for WaveService and WhisperTranscriptionModel
- * if they are not already defined in the application context.
- * When {@code whisper.model-path} and {@code whisper.native-library-path} are configured, a
- * {@link WhisperNative} bean is created and a transcription model is wired with it; without a
- * model there is no transcription model bean at all, instead of one that fails on first use.
+ * Provides default beans for WaveService and the model management if they are not already
+ * defined in the application context.
+ * When {@code whisper.native-library-path} plus a model location - {@code whisper.model-dir},
+ * or the legacy {@code whisper.model-path} whose directory is then used - are configured, an
+ * {@link ActiveModelManager} bean is created. A blank location counts as none, so a deployment
+ * that clears the setting still starts, just without the manager. Nothing is loaded at startup: the manager scans
+ * the model directory on demand and loads a model with the first request that asks for it.
+ * There is no auto-configured {@code WhisperNative} or {@code WhisperTranscriptionModel} bean
+ * anymore, because both would pin one model at startup; consumers of the library build one
+ * from the lease the manager hands out instead.
  * An {@link AudioDecoder} bean backed by ffmpeg is provided and used as fallback for audio the JDK
  * cannot read; declare your own {@link AudioDecoder} bean to replace it.
  */
@@ -64,38 +77,40 @@ public class WhisperAutoConfiguration {
     }
 
     /**
-     * Creates a {@link WhisperNative} bean when {@code whisper.model-path} and
-     * {@code whisper.native-library-path} are set.
+     * Creates the {@link ActiveModelManager} when the native library and a model location are
+     * configured. The model directory is {@code whisper.model-dir} when set, otherwise the
+     * directory the legacy {@code whisper.model-path} points into. The manager loads lazily and
+     * swaps models on demand; creating the bean costs one directory check at most.
      *
      * @param properties the whisper configuration properties
      * @param nativeLibrary the loaded native library
-     * @return a new WhisperNative instance
-     * @throws IOException if the model cannot be loaded
+     * @return the manager for the active model
      */
-    @Bean
-    @ConditionalOnProperty(
-            prefix = "whisper",
-            name = {"model-path", "native-library-path"})
+    @Bean(destroyMethod = "close")
+    @ConditionalOnProperty(prefix = "whisper", name = "native-library-path")
+    @Conditional(WhisperAutoConfiguration.ModelLocationConfigured.class)
     @ConditionalOnMissingBean
-    public WhisperNative whisperNative(WhisperProperties properties, NativeLibrary nativeLibrary) throws IOException {
-        return new WhisperNative(properties.getModelPath(), nativeLibrary);
+    public ActiveModelManager activeModelManager(WhisperProperties properties, NativeLibrary nativeLibrary) {
+        Path directory = StringUtils.hasText(properties.getModelDir())
+                ? Path.of(properties.getModelDir())
+                : Path.of(properties.getModelPath()).toAbsolutePath().getParent();
+        return new ActiveModelManager(nativeLibrary, new ModelDirectoryScanner(directory));
     }
 
     /**
-     * Provides a default WhisperTranscriptionModel bean if none is defined. The bean is only
-     * created when a model is configured, because the model cannot transcribe without a
-     * {@link WhisperNative} context.
-     *
-     * @param waveService   the WaveService dependency
-     * @param whisperNative the loaded whisper context
-     * @return a new WhisperTranscriptionModel instance
+     * Matches when either {@code whisper.model-dir} or the legacy {@code whisper.model-path} is
+     * configured, with a blank value counting as not configured. The two acceptable properties
+     * cannot be expressed with {@link ConditionalOnProperty}, which requires all the properties it
+     * names.
      */
-    @Bean
-    @ConditionalOnProperty(
-            prefix = "whisper",
-            name = {"model-path", "native-library-path"})
-    @ConditionalOnMissingBean
-    public WhisperTranscriptionModel whisperTranscriptionModel(WaveService waveService, WhisperNative whisperNative) {
-        return new WhisperTranscriptionModel(waveService, whisperNative);
+    static final class ModelLocationConfigured implements Condition {
+
+        @Override
+        public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
+            WhisperProperties properties = Binder.get(context.getEnvironment())
+                    .bind("whisper", Bindable.of(WhisperProperties.class))
+                    .orElseGet(WhisperProperties::new);
+            return StringUtils.hasText(properties.getModelDir()) || StringUtils.hasText(properties.getModelPath());
+        }
     }
 }

@@ -2,9 +2,31 @@ export const WAVE_BARS = 68;
 export const SAMPLE_RATE = 16000;
 export const BLOCK_SIZE = 4096;
 
+import { options } from '#/lib/transcriptions/options.svelte';
+
+/** Control messages the live socket sends alongside plain transcript lines. */
+interface LiveControlMessage {
+  type: 'waiting' | 'started' | 'error';
+  model: string;
+  message?: string;
+}
+
+function parseControl(raw: string): LiveControlMessage | null {
+  try {
+    const parsed = JSON.parse(raw) as Partial<LiveControlMessage>;
+    if (parsed && typeof parsed.type === 'string' && typeof parsed.model === 'string') {
+      return parsed as LiveControlMessage;
+    }
+  } catch {
+    // Transcript lines are plain text, only control frames are JSON.
+  }
+  return null;
+}
+
 class LiveState {
   isRecording = $state(false);
   isConnecting = $state(false);
+  waiting = $state(false);
   messages = $state<string[]>([]);
   level = $state(0);
   levels = $state<number[]>([]);
@@ -16,9 +38,9 @@ class LiveState {
     return this.messages.join(' ');
   }
 
-  get phase(): 'connecting' | 'recording' | 'idle' {
+  get phase(): 'connecting' | 'waiting' | 'recording' | 'idle' {
     if (this.isConnecting) return 'connecting';
-    if (this.isRecording) return 'recording';
+    if (this.isRecording) return this.waiting ? 'waiting' : 'recording';
     return 'idle';
   }
 
@@ -41,18 +63,26 @@ class LiveState {
 
   async start() {
     this.error = null;
+
+    const model = options.settings.model;
+    if (!model) {
+      this.error = 'Select a model first — every live session must name one.';
+      return;
+    }
+
     this.messages = [];
     this.levels = [];
     this.segments = 0;
     this.elapsedMs = 0;
     this.level = 0;
+    this.waiting = false;
 
     try {
       this.#stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       this.#audioCtx = new AudioContext({ sampleRate: SAMPLE_RATE });
 
       this.isConnecting = true;
-      this.#ws = new WebSocket(liveUrl());
+      this.#ws = new WebSocket(liveUrl(model));
 
       this.#ws.onopen = () => {
         this.isConnecting = false;
@@ -95,8 +125,28 @@ class LiveState {
       };
 
       this.#ws.onmessage = (event: MessageEvent) => {
-        this.messages = [...this.messages, String(event.data)];
-        this.segments += 1;
+        const data = String(event.data);
+        const control = parseControl(data);
+
+        if (control === null) {
+          // A transcript line, the actual product of the session.
+          this.messages = [...this.messages, data];
+          this.segments += 1;
+          return;
+        }
+
+        switch (control.type) {
+          case 'waiting':
+            this.waiting = true;
+            break;
+          case 'started':
+            this.waiting = false;
+            break;
+          case 'error':
+            this.error = control.message ?? 'Transcription failed on the server';
+            this.stop();
+            break;
+        }
       };
 
       this.#ws.onerror = () => {
@@ -134,6 +184,7 @@ class LiveState {
   stop() {
     this.isConnecting = false;
     this.isRecording = false;
+    this.waiting = false;
     this.cleanup();
   }
 
@@ -191,9 +242,10 @@ class LiveState {
   }
 }
 
-function liveUrl(): string {
+function liveUrl(model: string): string {
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${proto}//${window.location.host}/api/live`;
+  const query = `model=${encodeURIComponent(model)}`;
+  return `${proto}//${window.location.host}/api/live?${query}`;
 }
 
 export const live = new LiveState();

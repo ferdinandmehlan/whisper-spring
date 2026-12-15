@@ -61,6 +61,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg  \
     libcublas-13-5 \
     libgomp1 \
+    libnccl2 \
     && rm -rf /var/lib/apt/lists/* \
     && rm -rf /tmp/*
 

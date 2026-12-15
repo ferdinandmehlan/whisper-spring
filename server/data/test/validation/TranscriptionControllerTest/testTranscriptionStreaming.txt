@@ -1,4 +1,7 @@
 // HTTP 200 OK
+event:started
+data: {"model":"ggml-tiny"}
+
 event:segment
 data: {"start":0,"end":5040,"text":"Whisper spring is a Java library that integrates the Whisper.CPPE speech-to-extendion in"}
 

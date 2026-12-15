@@ -19,6 +19,17 @@
 <WorkArea crumb="live" statusLeft={`${live.phase} · /api/live`}>
   <div class="stage">
     <MetaBar />
+
+    {#if live.waiting}
+      <div class="waiting" role="status">
+        <Icon name="clock" size={15} />
+        <p>
+          Waiting for the model — another client holds it. Your session starts as soon as it is your
+          turn.
+        </p>
+      </div>
+    {/if}
+
     <WaveStrip />
     <Transport />
 
@@ -38,6 +49,24 @@
     display: flex;
     min-height: 100%;
     flex-direction: column;
+  }
+
+  .waiting {
+    display: flex;
+    gap: 10px;
+    max-width: 76ch;
+    padding: 10px 14px;
+    font-size: var(--app-fs-sm);
+    line-height: 1.5;
+    background: var(--app-pane-alt);
+    border: 1px solid var(--app-line);
+    border-radius: var(--app-radius-sm);
+  }
+
+  .waiting :global(svg) {
+    flex: none;
+    margin-top: 2px;
+    color: var(--app-text-3);
   }
 
   .error {

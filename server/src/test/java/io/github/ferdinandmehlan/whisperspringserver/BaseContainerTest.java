@@ -37,9 +37,12 @@ public abstract class BaseContainerTest extends BaseTest {
             System.getenv().getOrDefault("WHISPER_TEST_IMAGE", "ghcr.io/ferdinandmehlan/whisper-spring-server:dev"));
 
     private static final int HTTP_PORT = 8080;
-    private static final String MODEL_FILE = "../build/models/ggml-tiny.bin";
-    private static final String MODEL_PATH_IN_CONTAINER = "/app/models/ggml-tiny.bin";
+    private static final String MODEL_DIR = "../build/models";
+    private static final String MODEL_DIR_IN_CONTAINER = "/app/models";
     private static final String STARTUP_LOG_MESSAGE = ".*Started WhisperSpringServerApplication in.*";
+
+    /** The model used by the helpers, one of the files in the model directory. */
+    private static final String MODEL = "ggml-tiny";
 
     private static final GenericContainer<?> SERVER = startServer();
 
@@ -49,8 +52,8 @@ public abstract class BaseContainerTest extends BaseTest {
         GenericContainer<?> container = new GenericContainer<>(SERVER_IMAGE)
                 .withExposedPorts(HTTP_PORT)
                 .withCreateContainerCmdModifier(cmd -> cmd.withName("whisper-spring-server-" + UUID.randomUUID()))
-                .withFileSystemBind(MODEL_FILE, MODEL_PATH_IN_CONTAINER, BindMode.READ_ONLY)
-                .withEnv("WHISPER_MODEL_PATH", MODEL_PATH_IN_CONTAINER)
+                .withFileSystemBind(MODEL_DIR, MODEL_DIR_IN_CONTAINER, BindMode.READ_ONLY)
+                .withEnv("WHISPER_MODEL_DIR", MODEL_DIR_IN_CONTAINER)
                 .waitingFor(Wait.forLogMessage(STARTUP_LOG_MESSAGE, 1));
         container.start();
         return container;
@@ -85,7 +88,8 @@ public abstract class BaseContainerTest extends BaseTest {
     }
 
     /**
-     * Sends an audio file to the blocking transcription endpoint.
+     * Sends an audio file to the blocking transcription endpoint, transcribed with
+     * {@link #MODEL}.
      *
      * @param file the audio file to transcribe
      * @return the response of the server
@@ -96,7 +100,8 @@ public abstract class BaseContainerTest extends BaseTest {
     }
 
     /**
-     * Sends an audio file to the streaming transcription endpoint.
+     * Sends an audio file to the streaming transcription endpoint, transcribed with
+     * {@link #MODEL}.
      *
      * @param file the audio file to transcribe
      * @return the raw server-sent-event stream
@@ -121,6 +126,7 @@ public abstract class BaseContainerTest extends BaseTest {
     private static HttpEntity<MultiValueMap<String, Object>> multipartRequest(Resource file, boolean stream) {
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
         body.add("file", file);
+        body.add("model", MODEL);
         if (stream) {
             body.add("stream", "true");
         }

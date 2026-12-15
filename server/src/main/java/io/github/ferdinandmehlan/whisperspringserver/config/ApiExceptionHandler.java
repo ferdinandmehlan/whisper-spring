@@ -1,6 +1,8 @@
 package io.github.ferdinandmehlan.whisperspringserver.config;
 
 import io.github.ferdinandmehlan.whisperspring.audio.AudioDecodingException;
+import io.github.ferdinandmehlan.whisperspring.model.ModelLoadException;
+import io.github.ferdinandmehlan.whisperspring.model.ModelNotFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -13,11 +15,31 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  * Maps client-side failures to meaningful HTTP responses.
  * The response body is a RFC 7807 {@link ProblemDetail} and never contains decoder output such as
  * ffmpeg's stderr, which may leak local paths.
+ *
+ * <p>Unknown models are the one exception: they answer with the error shape of the OpenAI API,
+ * so OpenAI-compatible clients get the {@code model_not_found} code they expect.
  */
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+    /**
+     * The error payload of the OpenAI API.
+     *
+     * @param message what went wrong, in a sentence
+     * @param type the OpenAI error type, {@code invalid_request_error} for a bad model id
+     * @param param the offending request parameter, {@code model} for model errors
+     * @param code the OpenAI error code, {@code model_not_found} for an unknown model id
+     */
+    public record OpenAiError(String message, String type, String param, String code) {}
+
+    /**
+     * The body an OpenAI API error is sent in.
+     *
+     * @param error the error details
+     */
+    public record OpenAiErrorEnvelope(OpenAiError error) {}
 
     /**
      * Maps an audio decoding failure to a status code derived from its reason.
@@ -37,6 +59,34 @@ public class ApiExceptionHandler {
         log.warn("Audio decoding failed ({}): {}", exception.getReason(), exception.getMessage());
         log.debug("Audio decoding failure", exception);
         return problem(status, exception.getMessage());
+    }
+
+    /**
+     * Maps an unknown model to {@code 404} with the OpenAI error code {@code model_not_found},
+     * the shape every request addressing a model can produce.
+     *
+     * @param exception the unknown model
+     * @return an OpenAI shaped error
+     */
+    @ExceptionHandler(ModelNotFoundException.class)
+    public ResponseEntity<OpenAiErrorEnvelope> handleModelNotFound(ModelNotFoundException exception) {
+        log.warn("Model not found: {}", exception.getMessage());
+        OpenAiError error =
+                new OpenAiError(exception.getMessage(), "invalid_request_error", "model", "model_not_found");
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new OpenAiErrorEnvelope(error));
+    }
+
+    /**
+     * Maps a model that exists but cannot be loaded to {@code 503}, keeping the failure of one
+     * corrupt file to the request that caused it.
+     *
+     * @param exception the load failure
+     * @return a problem detail response
+     */
+    @ExceptionHandler(ModelLoadException.class)
+    public ResponseEntity<ProblemDetail> handleModelLoad(ModelLoadException exception) {
+        log.error("A model failed to load", exception);
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
     }
 
     /**

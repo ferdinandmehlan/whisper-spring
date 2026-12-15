@@ -35,7 +35,9 @@ public interface ResponseEntityValidationTraits extends JUnit5ValidationFileAsse
     default ValidationNormalizer defaultValidationNormalizer() {
         return ValidationNormalizer.combine(
                 new SimpleRegexReplacement("Date: .*", "Date: [MASKED]"),
-                new SimpleRegexReplacement("Content-Length: .*", "Content-Length: [MASKED]"));
+                new SimpleRegexReplacement("Content-Length: .*", "Content-Length: [MASKED]"),
+                new SimpleRegexReplacement("X-Queue-Wait-Millis: .*", "X-Queue-Wait-Millis: [MASKED]"),
+                new SimpleRegexReplacement("\"timestamp\":\"[^\"]*\"", "\"timestamp\":\"[MASKED]\""));
     }
 
     /**
@@ -86,7 +88,7 @@ public interface ResponseEntityValidationTraits extends JUnit5ValidationFileAsse
         if (body == null) {
             assertWithFileWithSuffix(httpStatus + "// --- no body ---", suffix);
         } else if (body instanceof String value) {
-            assertWithFileWithSuffix(httpStatus + value, suffix);
+            assertWithFileWithSuffix(httpStatus + value, defaultValidationNormalizer(), suffix);
         } else {
             assertWithJson5FileWithSuffix(httpStatus + toJson(body), defaultValidationNormalizer(), suffix);
         }
