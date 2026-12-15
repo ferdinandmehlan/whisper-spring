@@ -1,0 +1,2 @@
+// HTTP 400 BAD_REQUEST
+{"timestamp":"[MASKED]","status":400,"error":"Bad Request","path":"/api/transcription"}

@@ -23,6 +23,17 @@
     void models.load();
   });
 
+  // The choice must be a model the server actually offers. An empty choice
+  // (fresh profile, "restore defaults") or a stale one (the model left the
+  // server) is replaced by the first available model, so a run can start
+  // without a separate selection step.
+  $effect(() => {
+    if (models.status !== 'ready') return;
+    const model = options.settings.model;
+    if (models.list.some((m) => m.id === model)) return;
+    options.update({ model: models.list[0]?.id ?? '' });
+  });
+
   function isTyping(target: EventTarget | null) {
     return (
       target instanceof HTMLElement &&

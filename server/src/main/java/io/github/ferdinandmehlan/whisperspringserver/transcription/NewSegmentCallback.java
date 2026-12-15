@@ -13,21 +13,24 @@ import reactor.core.publisher.Sinks;
 /**
  * Callback handler for streaming new transcription segments to clients via Server-Sent Events.
  * Converts Whisper segments into SSE events for real-time transcription updates.
+ *
+ * <p>The callback is bound to the Whisper context of the model lease a request acquired, so the
+ * segments are always read from the model the request asked for.
  */
 public class NewSegmentCallback extends DefaultWhisperNewSegmentCallback {
 
     private static final Logger log = LoggerFactory.getLogger(NewSegmentCallback.class);
 
-    private final Sinks.Many<ServerSentEvent<TranscriptionEvent>> sink;
+    private final Sinks.Many<ServerSentEvent<Object>> sink;
     private final AtomicReference<Throwable> failure = new AtomicReference<>();
 
     /**
      * Creates a new callback for streaming segments to SSE clients.
      *
-     * @param whisper the Whisper native instance
+     * @param whisper the Whisper native instance the streaming request acquired
      * @param sink the SSE sink for emitting events
      */
-    public NewSegmentCallback(WhisperNative whisper, Sinks.Many<ServerSentEvent<TranscriptionEvent>> sink) {
+    public NewSegmentCallback(WhisperNative whisper, Sinks.Many<ServerSentEvent<Object>> sink) {
         super(whisper);
         this.sink = sink;
     }
@@ -36,9 +39,8 @@ public class NewSegmentCallback extends DefaultWhisperNewSegmentCallback {
     public void handle(WhisperSegment segment) {
         log.debug("New segment from callback received: {}", segment);
 
-        ServerSentEvent<TranscriptionEvent> sseEvent = ServerSentEvent.<TranscriptionEvent>builder()
+        ServerSentEvent<Object> sseEvent = ServerSentEvent.<Object>builder(TranscriptionEvent.from(segment))
                 .event("segment")
-                .data(TranscriptionEvent.from(segment))
                 .build();
         sink.emitNext(sseEvent, Sinks.EmitFailureHandler.FAIL_FAST);
     }

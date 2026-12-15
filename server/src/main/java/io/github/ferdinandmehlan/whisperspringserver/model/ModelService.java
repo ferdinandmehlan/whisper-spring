@@ -1,98 +1,105 @@
 package io.github.ferdinandmehlan.whisperspringserver.model;
 
-import io.github.ferdinandmehlan.whisperspring.WhisperProperties;
-import io.github.ferdinandmehlan.whisperspring.WhisperTranscriptionModel;
+import io.github.ferdinandmehlan.whisperspring.model.ActiveModelManager;
+import io.github.ferdinandmehlan.whisperspring.model.ModelDescriptor;
+import io.github.ferdinandmehlan.whisperspring.model.ModelNotFoundException;
 import io.github.ferdinandmehlan.whisperspringserver.model.api.ModelInfo;
 import io.github.ferdinandmehlan.whisperspringserver.model.api.ModelListResponse;
+import io.github.ferdinandmehlan.whisperspringserver.model.api.V1Model;
+import io.github.ferdinandmehlan.whisperspringserver.model.api.V1ModelList;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 /**
- * Service that knows which model the server runs with.
+ * Service that knows which models the server can transcribe with.
  *
- * <p>The model is fixed at startup: {@code whisper.model-path} names the file, and a
- * {@link WhisperTranscriptionModel} bean is created from it. There is no way to load or switch a
- * model at runtime, so the service reports what is there instead of holding a choice. That is
- * expected to change once several models can be served; the service is where it will.
+ * <p>The catalog lives in the configured model directory and is rescanned for every call, so
+ * files dropped in become usable without a restart. Exactly one model is resident at a time,
+ * lazily loaded with the first request that asks for it; the service reports the current state
+ * rather than holding a choice.
  */
 @Service
 public class ModelService {
 
-    private static final String MODEL_FILE_PREFIX = "ggml-";
+    /** The owner reported for models on the OpenAI-compatible API. */
+    private static final String OWNED_BY = "whisper-spring";
 
-    private final WhisperProperties whisperProperties;
-    private final ObjectProvider<WhisperTranscriptionModel> transcriptionModel;
+    private final ObjectProvider<ActiveModelManager> models;
 
     /**
      * Creates a new ModelService.
      *
-     * @param whisperProperties  the whisper configuration containing the model path
-     * @param transcriptionModel the loaded model, absent when none is configured
+     * @param models the manager that owns the models, absent when the server runs without a
+     *     model location, in which case the catalog is empty
      */
-    public ModelService(
-            WhisperProperties whisperProperties, ObjectProvider<WhisperTranscriptionModel> transcriptionModel) {
-        this.whisperProperties = whisperProperties;
-        this.transcriptionModel = transcriptionModel;
+    public ModelService(ObjectProvider<ActiveModelManager> models) {
+        this.models = models;
     }
 
     /**
-     * Lists the models available to the server.
+     * Lists the models available to the server, with the state of the active one.
      *
-     * <p>The model is reported as {@code active} only when it is actually loaded, which is the
-     * case exactly when the {@link WhisperTranscriptionModel} bean exists. A configured but
-     * unloadable model therefore shows up as an empty list rather than a broken entry.
-     *
-     * @return the loaded model, or an entry-less response when no model is loaded
+     * @return the catalog and the state of the active model
      */
     public ModelListResponse list() {
-        Optional<ModelInfo> active = activeModel();
-        return new ModelListResponse(
-                active.map(ModelInfo::id).orElse(null), active.stream().toList());
-    }
-
-    /**
-     * Derives the info of the loaded model from its configured path.
-     *
-     * @return the loaded model, or empty when no model is loaded
-     */
-    public Optional<ModelInfo> activeModel() {
-        if (transcriptionModel.getIfAvailable() == null) {
-            return Optional.empty();
+        ActiveModelManager manager = models.getIfAvailable();
+        if (manager == null) {
+            return new ModelListResponse(null, false, null, List.of());
         }
-
-        Path modelPath = Path.of(whisperProperties.getModelPath());
-        Path fileName = modelPath.getFileName();
-        String name = stripExtension(fileName.toString());
-        String id = name.startsWith(MODEL_FILE_PREFIX) ? name.substring(MODEL_FILE_PREFIX.length()) : name;
-        return Optional.of(new ModelInfo(id, name, size(modelPath)));
+        List<ModelInfo> catalog =
+                manager.listModels().stream().map(ModelService::toInfo).toList();
+        return new ModelListResponse(manager.activeId(), manager.inUse(), manager.holder(), catalog);
     }
 
     /**
-     * Removes the file extension, so {@code ggml-tiny.bin} becomes {@code ggml-tiny}.
+     * Lists the models in the OpenAI-compatible response shape.
      *
-     * @param fileName the model file name
-     * @return the name without its extension
+     * @return the catalog shaped as {@code GET /v1/models}
      */
-    private static String stripExtension(String fileName) {
-        int dot = fileName.lastIndexOf('.');
-        return dot > 0 ? fileName.substring(0, dot) : fileName;
+    public V1ModelList listV1() {
+        ActiveModelManager manager = models.getIfAvailable();
+        if (manager == null) {
+            return V1ModelList.of(List.of());
+        }
+        return V1ModelList.of(
+                manager.listModels().stream().map(ModelService::toV1Model).toList());
     }
 
     /**
-     * Reads the model file size, tolerating a path the server can no longer read.
+     * Returns one model in the OpenAI-compatible response shape.
      *
-     * @param modelPath the model file path
-     * @return the size in bytes, or {@code null} if the file cannot be read
+     * @param id the model id, the file name without its extension
+     * @return the model
+     * @throws io.github.ferdinandmehlan.whisperspring.model.ModelNotFoundException when no model
+     *     with that id exists
      */
-    private static Long size(Path modelPath) {
+    public V1Model getV1(String id) {
+        ActiveModelManager manager = models.getIfAvailable();
+        if (manager == null) {
+            throw new ModelNotFoundException(id);
+        }
+        return toV1Model(manager.requireModel(id));
+    }
+
+    private static ModelInfo toInfo(ModelDescriptor model) {
+        return new ModelInfo(model.id(), model.sizeBytes());
+    }
+
+    private static V1Model toV1Model(ModelDescriptor model) {
+        return new V1Model(model.id(), V1Model.OBJECT, created(model).orElse(null), OWNED_BY);
+    }
+
+    private static Optional<Long> created(ModelDescriptor model) {
         try {
-            return Files.size(modelPath);
+            FileTime lastModifiedTime = Files.getLastModifiedTime(model.path());
+            return Optional.of(lastModifiedTime.toInstant().getEpochSecond());
         } catch (IOException e) {
-            return null;
+            return Optional.empty();
         }
     }
 }

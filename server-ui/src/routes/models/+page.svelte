@@ -8,10 +8,17 @@
   import CatalogTable from '#/lib/models/CatalogTable.svelte';
   import SwitchingNote from '#/lib/models/SwitchingNote.svelte';
   import ModelsSection from '#/lib/models/ModelsSection.svelte';
+  import { onMount } from 'svelte';
 
   const modelCount = $derived(models.list.length);
   const count = $derived(modelCount === 1 ? '1 model' : `${modelCount} models`);
   useInspector('details', inspector);
+
+  // The resident model and its in-use state can change while other pages run,
+  // so visiting this page always reads fresh data.
+  onMount(() => {
+    void models.refresh();
+  });
 </script>
 
 {#snippet inspector()}

@@ -1,11 +1,12 @@
 export interface ModelInfo {
   id: string;
-  name: string;
   sizeBytes: number | null;
 }
 
 interface ModelListResponse {
   active: string | null;
+  inUse: boolean;
+  holder: string | null;
   models: ModelInfo[];
 }
 
@@ -23,6 +24,8 @@ class ModelsState {
   status = $state<Status>('idle');
   error = $state<string | null>(null);
   active = $state<string | null>(null);
+  inUse = $state(false);
+  holder = $state<string | null>(null);
   list = $state<ModelInfo[]>([]);
 
   get loaded(): ModelInfo | undefined {
@@ -35,12 +38,22 @@ class ModelsState {
 
   async load() {
     if (this.status === 'loading' || this.status === 'ready') return;
+    await this.fetch();
+  }
 
+  async refresh() {
+    if (this.status === 'loading') return;
+    await this.fetch();
+  }
+
+  private async fetch() {
     this.status = 'loading';
     this.error = null;
     try {
       const data = await fetchModelList();
       this.active = data.active;
+      this.inUse = data.inUse ?? false;
+      this.holder = data.holder ?? null;
       this.list = data.models ?? [];
       this.status = 'ready';
     } catch (e) {

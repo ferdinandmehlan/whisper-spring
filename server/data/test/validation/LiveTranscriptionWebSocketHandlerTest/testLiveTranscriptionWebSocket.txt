@@ -1,3 +1,4 @@
+message: {"type":"started","model":"ggml-tiny"}
 message:  Whisper spring is a Java library that integrates the whisper.cpp speech-tax engine.
 message:  in dispring based applications.
  It packages prebuilt Linux binaries and Java bindings.

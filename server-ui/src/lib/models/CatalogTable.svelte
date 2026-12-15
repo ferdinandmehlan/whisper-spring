@@ -13,12 +13,13 @@
   {#each models.list as model (model.id)}
     <li class="row" class:active={model.id === models.active}>
       <div class="col-name">
-        <span class="name app-mono">{model.name}</span>
-        <span class="model-id">id · {model.id}</span>
+        <span class="name app-mono">{model.id}</span>
       </div>
       <span class="col-size app-mono">{formatBytes(model.sizeBytes)}</span>
       <span class="col-state">
-        {#if model.id === models.active}
+        {#if model.id === models.active && models.inUse}
+          <span class="app-chip">in use</span>
+        {:else if model.id === models.active}
           <span class="app-chip app-chip--solid">loaded</span>
         {:else}
           <span class="app-chip">available</span>
@@ -30,9 +31,9 @@
       {#if models.status === 'loading' || models.status === 'idle'}
         <span class="app-mono">fetching…</span>
       {:else}
-        <span>The server reports no loaded model. It starts without one unless</span>
-        <span class="app-mono">whisper.model-path</span>
-        <span>is set.</span>
+        <span>Nothing here. The server scans</span>
+        <span class="app-mono">whisper.model-dir</span>
+        <span>on every request, so drop a model file in and it shows up.</span>
       {/if}
     </li>
   {/each}
@@ -80,11 +81,6 @@
   .name {
     font-size: var(--app-fs-sm);
     letter-spacing: -0.01em;
-  }
-
-  .model-id {
-    font-size: var(--app-fs-xs);
-    color: var(--app-text-3);
   }
 
   .col-size {

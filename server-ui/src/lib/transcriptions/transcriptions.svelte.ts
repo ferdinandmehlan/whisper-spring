@@ -9,6 +9,7 @@ export interface TranscriptionSegment {
 
 interface TranscriptionRequest {
   file: File;
+  model: string;
   prompt?: string;
   stream: boolean;
   language?: string;
@@ -32,20 +33,30 @@ interface TranscriptionRequest {
 export interface SubmittedRun {
   fileName: string;
   fileSize: string;
+  model: string;
   prompt?: string;
 }
+
+export type RunPhase = 'idle' | 'waiting' | 'transcribing';
 
 class TranscriptionState {
   file = $state<File | null>(null);
   prompt = $state('');
   isDragging = $state(false);
   isLoading = $state(false);
+  waiting = $state(false);
   segments = $state<TranscriptionSegment[]>([]);
   error = $state<string | null>(null);
   submitted = $state<SubmittedRun | null>(null);
 
   get text(): string {
     return this.segments.map((segment) => segment.text.trim()).join(' ');
+  }
+
+  get phase(): RunPhase {
+    if (this.waiting) return 'waiting';
+    if (this.isLoading) return 'transcribing';
+    return 'idle';
   }
 
   setFile(file: File) {
@@ -63,6 +74,7 @@ class TranscriptionState {
     this.segments = [];
     this.error = null;
     this.submitted = null;
+    this.waiting = false;
   }
 
   async submit() {
@@ -70,22 +82,37 @@ class TranscriptionState {
     if (!file || this.isLoading) return;
 
     const prompt = this.prompt.trim();
+    const model = options.settings.model;
+    if (!model) {
+      this.error = 'Select a model first — every request must name one.';
+      return;
+    }
+
     this.isLoading = true;
     this.segments = [];
     this.error = null;
-    this.submitted = { fileName: file.name, fileSize: formatBytes(file.size), prompt };
+    this.submitted = { fileName: file.name, fileSize: formatBytes(file.size), model, prompt };
     this.isDragging = false;
 
     try {
       await streamTranscription(
         {
+          ...$state.snapshot(options.settings),
           file,
+          model,
           prompt: prompt || undefined,
-          stream: true,
-          ...$state.snapshot(options.settings)
+          stream: true
         },
-        (segment) => {
-          this.segments = [...this.segments, segment];
+        {
+          onWaiting: () => {
+            this.waiting = true;
+          },
+          onStarted: () => {
+            this.waiting = false;
+          },
+          onSegment: (segment) => {
+            this.segments = [...this.segments, segment];
+          }
         }
       );
       this.file = null;
@@ -93,6 +120,7 @@ class TranscriptionState {
       this.error = e instanceof Error ? e.message : 'An error occurred';
     } finally {
       this.isLoading = false;
+      this.waiting = false;
     }
   }
 
@@ -145,16 +173,24 @@ function toFormData(request: TranscriptionRequest): FormData {
   return form;
 }
 
+interface StreamHandlers {
+  onSegment: (segment: TranscriptionSegment) => void;
+  onWaiting?: (model: string) => void;
+  onStarted?: (model: string) => void;
+}
+
 /**
- * Post the file and hand every segment to `onSegment` as it arrives.
+ * Post the file and hand the run's events to `handlers` as they arrive.
  *
- * The body is a run of `data: {...}` lines, so each chunk is appended to
- * `pending` and only the complete lines are parsed - the tail is either empty
- * or half a frame, and it waits for the newline that ends it.
+ * The body is a sequence of SSE frames: `event:<name>` lines each followed by
+ * one `data: {...}` line. A `waiting` frame says the model is in use, `started`
+ * that the request holds the model, then one `segment` frame per transcribed
+ * segment. Chunks arrive split at arbitrary points, so partial frames are
+ * buffered until a complete line to parse falls out of the stream.
  */
 async function streamTranscription(
   request: TranscriptionRequest,
-  onSegment: (segment: TranscriptionSegment) => void
+  handlers: StreamHandlers
 ): Promise<void> {
   const response = await fetch('/api/transcription', {
     method: 'POST',
@@ -165,23 +201,43 @@ async function streamTranscription(
   }
   if (!response.body) throw new Error('Response body is not readable');
 
-  const emit = (line: string) => {
+  const emit = (event: string, line: string) => {
     const frame = line.startsWith('data:') ? line.slice(5).trim() : '';
-    if (frame && frame !== '[DONE]') onSegment(JSON.parse(frame) as TranscriptionSegment);
+    if (!frame || frame === '[DONE]') return;
+
+    if (event === 'segment') {
+      const segment = JSON.parse(frame) as TranscriptionSegment;
+      handlers.onSegment(segment);
+    } else if (event === 'waiting') {
+      handlers.onWaiting?.((JSON.parse(frame) as { model: string }).model);
+    } else if (event === 'started') {
+      handlers.onStarted?.((JSON.parse(frame) as { model: string }).model);
+    }
   };
 
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let pending = '';
+  let event = '';
+
+  const line = (chunk: string) => {
+    if (chunk.startsWith('event:')) {
+      event = chunk.slice(6).trim();
+    } else if (chunk.startsWith('data:')) {
+      emit(event, chunk);
+    } else if (chunk === '') {
+      event = '';
+    }
+  };
 
   while (true) {
     const { done, value } = await reader.read();
     if (value) pending += decoder.decode(value, { stream: true });
     const lines = pending.split('\n');
     pending = lines.pop() ?? '';
-    for (const line of lines) emit(line);
+    for (const chunk of lines) line(chunk);
     if (done) break;
   }
-  // A stream that ends without a trailing newline still owes its last frame.
-  emit(pending);
+  // A stream that ends without a trailing newline still owes its last line.
+  line(pending);
 }

@@ -22,10 +22,12 @@ import org.springframework.util.MultiValueMap;
 public class TranscriptionControllerTest extends BaseIntegrationTest {
 
     private static final Path SAMPLE = Path.of("src/test/resources/audio/sample.wav");
+    private static final String MODEL = "ggml-tiny";
+    private static final String UNKNOWN_MODEL = "a-model-that-does-not-exist";
 
     @Test
     public void testTranscriptionMinimal() {
-        ResponseEntity<TranscriptionResponse> response = transcribe(multipart(SAMPLE));
+        ResponseEntity<TranscriptionResponse> response = transcribe(multipart(SAMPLE, MODEL, false));
 
         assertWithFileIncludingHttpStatus(response);
         assertHeadersWithFile(response);
@@ -33,8 +35,39 @@ public class TranscriptionControllerTest extends BaseIntegrationTest {
 
     @Test
     public void testTranscriptionStreaming() {
-        ResponseEntity<String> response = transcribeStreaming(multipart(SAMPLE, true));
+        ResponseEntity<String> response = transcribeStreaming(multipart(SAMPLE, MODEL, true));
 
+        assertWithFileIncludingHttpStatus(response);
+    }
+
+    @Test
+    public void testTranscriptionWithoutAModel() {
+        ResponseEntity<String> response = post("transcription", multipart(SAMPLE, null, false), String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody()).isNotBlank();
+        assertWithFileIncludingHttpStatus(response);
+    }
+
+    @Test
+    public void testTranscriptionWithAnUnknownModel() {
+        ResponseEntity<String> response = post("transcription", multipart(SAMPLE, UNKNOWN_MODEL, false), String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(response.getBody())
+                .contains("\"message\":\"The model `a-model-that-does-not-exist` does not exist\"")
+                .contains("\"type\":\"invalid_request_error\"")
+                .contains("\"param\":\"model\"")
+                .contains("\"code\":\"model_not_found\"");
+        assertWithFileIncludingHttpStatus(response);
+    }
+
+    @Test
+    public void testTranscriptionStreamingWithAnUnknownModel() {
+        ResponseEntity<String> response = post("transcription", multipart(SAMPLE, UNKNOWN_MODEL, true), String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(response.getBody()).contains("\"code\":\"model_not_found\"");
         assertWithFileIncludingHttpStatus(response);
     }
 
@@ -42,7 +75,7 @@ public class TranscriptionControllerTest extends BaseIntegrationTest {
     @EnabledIfFfmpeg
     public void testTranscriptionOfM4a() {
         ResponseEntity<TranscriptionResponse> response =
-                transcribe(multipart(Path.of("src/test/resources/audio/sample.m4a")));
+                transcribe(multipart(Path.of("src/test/resources/audio/sample.m4a"), MODEL, false));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).isNotNull();
@@ -56,7 +89,7 @@ public class TranscriptionControllerTest extends BaseIntegrationTest {
         Path garbage = tempDir.resolve("not-audio.wav");
         Files.writeString(garbage, "this is definitely not an audio file");
 
-        ResponseEntity<String> response = post("transcription", multipart(garbage), String.class);
+        ResponseEntity<String> response = post("transcription", multipart(garbage, MODEL, false), String.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNSUPPORTED_MEDIA_TYPE);
         assertThat(response.getBody()).contains("Unsupported audio format").doesNotContain(tempDir.toString());
@@ -69,7 +102,7 @@ public class TranscriptionControllerTest extends BaseIntegrationTest {
         Path garbage = tempDir.resolve("not-audio.wav");
         Files.writeString(garbage, "this is definitely not an audio file");
 
-        ResponseEntity<String> response = post("transcription", multipart(garbage, true), String.class);
+        ResponseEntity<String> response = post("transcription", multipart(garbage, MODEL, true), String.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNSUPPORTED_MEDIA_TYPE);
         assertThat(response.getHeaders().getContentType()).isNotEqualTo(MediaType.TEXT_EVENT_STREAM);
@@ -89,13 +122,16 @@ public class TranscriptionControllerTest extends BaseIntegrationTest {
         return testRestTemplate.postForEntity("/api/" + path, request, responseType);
     }
 
-    private static HttpEntity<MultiValueMap<String, Object>> multipart(Path audioPath) {
-        return multipart(audioPath, false);
-    }
-
-    private static HttpEntity<MultiValueMap<String, Object>> multipart(Path audioPath, boolean stream) {
+    /**
+     * Builds a transcription request for the given model, or without a model at all when it is
+     * {@code null}.
+     */
+    private static HttpEntity<MultiValueMap<String, Object>> multipart(Path audioPath, String model, boolean stream) {
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
         body.add("file", new FileSystemResource(audioPath));
+        if (model != null) {
+            body.add("model", model);
+        }
         if (stream) {
             body.add("stream", "true");
         }

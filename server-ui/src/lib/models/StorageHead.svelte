@@ -17,7 +17,8 @@
     </span>
   </div>
   <p class="app-hint hint">
-    The catalogue is whatever <span class="app-mono">GET /api/models</span> reports. There is no local
+    The catalogue is whatever <span class="app-mono">GET /api/models</span> reports, and the server rescans
+    the directory on every request: files that appear are picked up without a restart. There is no local
     list and no fallback: if the server cannot answer, this view says so.
   </p>
 </div>

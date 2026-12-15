@@ -1,8 +1,11 @@
 <section class="switching">
   <span class="app-eyebrow">switching</span>
   <p class="app-hint hint">
-    The model is loaded once, at startup. Picking a different one needs a load endpoint on the
-    server, so no control here pretends to do it yet.
+    One model is resident at a time, and none is loaded until a request needs it. Asking for a
+    different model swaps the resident one: the new model loads first, and the old closes only after
+    that succeeds - a failed load leaves the previous model active. While a model is held, by a
+    transcription or a live session, every other caller queues in order and waits; requests are
+    never rejected, they just report that they are waiting.
   </p>
 </section>
 

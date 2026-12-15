@@ -6,15 +6,21 @@ import java.util.List;
 /**
  * Response object listing the models the server can transcribe with.
  *
- * <p>The server currently loads exactly one model at startup, so {@code models} holds a single
- * entry. It is a list rather than a single object because selecting between several models is
- * planned, and a list lets that happen without breaking clients.
+ * <p>The catalog is the content of the model directory, rescanned on every call. Exactly one
+ * model is resident at a time and even that one only after a request asked for it, so
+ * {@code active} is {@code null} until then.
  */
 public record ModelListResponse(
         @Schema(
-                description = "Identifier of the model currently loaded into memory, null if no model is loaded",
-                example = "tiny")
+                description = "Identifier of the model currently resident in memory, null if no model is loaded",
+                example = "ggml-tiny")
         String active,
 
-        @Schema(description = "Models available to the server, empty if no model is loaded")
+        @Schema(description = "Whether the active model is currently held by a caller", example = "false")
+        Boolean inUse,
+
+        @Schema(description = "What kind of work holds the model, e.g. 'transcription' or 'live', null when free")
+        String holder,
+
+        @Schema(description = "Models available to the server, empty when the directory is missing or unsupported")
         List<ModelInfo> models) {}

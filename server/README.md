@@ -15,16 +15,21 @@ Linux binaries, so no native libraries have to be provided at runtime.
 
 ## Docker Image
 
-The published Docker image includes all necessary native libraries:
+The published Docker image includes all necessary native libraries. Mount your model directory
+and point `WHISPER_MODEL_DIR` at it:
 
 ```bash
-docker run -p 8080:8080 -v ./models:/app/models ghcr.io/ferdinandmehlan/whisper-spring-server:0.2.0
+docker run -p 8080:8080 \
+  -e WHISPER_MODEL_DIR=/app/models \
+  -v ./models:/app/models \
+  ghcr.io/ferdinandmehlan/whisper-spring-server:0.2.0
 ```
 
 Or run with CUDA
 
 ```bash
 docker run -p 8080:8080 \
+  -e WHISPER_MODEL_DIR=/app/models \
   -v ./models:/app/models \
   --gpus all \
   ghcr.io/ferdinandmehlan/whisper-spring-server:0.2.0-cuda
@@ -72,10 +77,52 @@ Or with cuda acceleration do:
 
 ## Usage
 
+### Models
+
+Every request names the model it wants; the id is the model file name without its extension, so
+`models/ggml-tiny.bin` is asked for as `ggml-tiny`. A missing id answers with `400`, an unknown
+one with `404 model_not_found`. The server rescans `whisper.model-dir` per request, and lists what
+it found:
+
+```sh
+curl http://localhost:8080/v1/models       # OpenAI-compatible listing
+curl http://localhost:8080/v1/models/ggml-tiny
+curl http://localhost:8080/api/models      # adds the resident model and its state, used by the UI
+```
+
+### Transcription
+
 ```bash
 curl -X POST http://localhost:8080/api/transcription \
   -F "file=@sample.wav" \
+  -F "model=ggml-tiny" \
   -F "responseFormat=json"
+```
+
+Stream segments as Server-Sent Events while they are decoded:
+
+```bash
+curl -N -X POST http://localhost:8080/api/transcription \
+  -F "file=@sample.wav" \
+  -F "model=ggml-tiny" \
+  -F "stream=true"
+```
+
+Only one model is resident at a time. While a transcription or live session holds it, further
+callers wait their turn in a fair FIFO queue — requests are never rejected:
+
+- JSON/TEXT/SRT requests are held server-side; the response carries `X-Queue-Wait-Millis`
+- The SSE stream pushes `event:waiting` first, then `event:started`, then `event:segment` frames
+- The live WebSocket replies with control frames, e.g. `{"type":"waiting","model":"ggml-tiny"}`,
+  before `{"type":"started","model":"ggml-tiny"}` and the transcript lines
+
+### Live transcription
+
+Stream 16 kHz mono PCM over a WebSocket at `/api/live?model=<id>`, the socket returns plain text
+transcript lines interleaved with control frames:
+
+```sh
+websocat "ws://localhost:8080/api/live?model=ggml-tiny"
 ```
 
 ### API Documentation

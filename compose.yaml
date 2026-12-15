@@ -8,6 +8,6 @@ services:
     ports:
       - "8080:8080"
     environment:
-      WHISPER_MODEL_PATH: "models/ggml-tiny.bin"
+      WHISPER_MODEL_DIR: "models"
     volumes:
       - ./build/models:/app/models

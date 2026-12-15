@@ -4,6 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.ferdinandmehlan.whisperspring.audio.AudioDecodingException;
 import io.github.ferdinandmehlan.whisperspring.audio.AudioDecodingException.Reason;
+import io.github.ferdinandmehlan.whisperspring.model.ModelDescriptor;
+import io.github.ferdinandmehlan.whisperspring.model.ModelLoadException;
+import io.github.ferdinandmehlan.whisperspring.model.ModelNotFoundException;
+import java.io.IOException;
+import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -36,6 +41,33 @@ class ApiExceptionHandlerTest {
     @Test
     void mapsUnexpectedFailureToUnprocessableEntity() {
         assertStatus(Reason.FAILED, HttpStatus.UNPROCESSABLE_CONTENT);
+    }
+
+    @Test
+    void mapsAnUnknownModelToNotFoundWithTheOpenAiShape() {
+        ResponseEntity<ApiExceptionHandler.OpenAiErrorEnvelope> response =
+                handler.handleModelNotFound(new ModelNotFoundException("no-such-model"));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(response.getBody()).isNotNull();
+        ApiExceptionHandler.OpenAiError error = response.getBody().error();
+        assertThat(error.message()).isEqualTo("The model `no-such-model` does not exist");
+        assertThat(error.type()).isEqualTo("invalid_request_error");
+        assertThat(error.param()).isEqualTo("model");
+        assertThat(error.code()).isEqualTo("model_not_found");
+    }
+
+    @Test
+    void mapsALoadFailureToServiceUnavailable() {
+        ModelLoadException exception = new ModelLoadException(
+                new ModelDescriptor("broken", Path.of("/nowhere/broken.bin"), 5L), new IOException("corrupt file"));
+
+        ResponseEntity<ProblemDetail> response = handler.handleModelLoad(exception);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE.value());
+        assertThat(response.getBody().getDetail()).isEqualTo("Failed to load model broken from /nowhere/broken.bin");
     }
 
     @Test
