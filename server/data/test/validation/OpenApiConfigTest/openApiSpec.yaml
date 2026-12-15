@@ -26,6 +26,34 @@ paths:
                 - type: array
                   items:
                     $ref: "#/components/schemas/ServerSentEventObject"
+  /api/models/{id}/download:
+    post:
+      tags:
+      - model-controller
+      operationId: download
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+  /api/models/{id}/download/cancel:
+    post:
+      tags:
+      - model-controller
+      operationId: cancel
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
   /v1/models:
     get:
       tags:
@@ -252,6 +280,41 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/V1Model"
+    AvailableModel:
+      type: object
+      properties:
+        id:
+          type: string
+          description: "Model id, the file name without the .bin extension"
+          example: ggml-base.en
+        sizeBytes:
+          type: integer
+          format: int64
+          description: Size of the published model file in bytes
+          example: 142794145
+        installed:
+          type: boolean
+          description: Whether a file for the model is in the model directory
+          example: false
+        download:
+          $ref: "#/components/schemas/DownloadProgress"
+          description: "Transfer state while a download is in flight, null otherwise"
+        error:
+          type: string
+          description: "What the last download attempt failed with, null otherwise"
+    DownloadProgress:
+      type: object
+      properties:
+        bytesDone:
+          type: integer
+          format: int64
+          description: Bytes written to disk so far
+          example: 10485760
+        bytesTotal:
+          type: integer
+          format: int64
+          description: "Expected file size in bytes, null when unknown"
+          example: 142794145
     ModelInfo:
       type: object
       properties:
@@ -289,3 +352,9 @@ components:
             \ missing or unsupported"
           items:
             $ref: "#/components/schemas/ModelInfo"
+        available:
+          type: array
+          description: "Known ggml models the server can download, with their state\
+            \ on this server, in the fixed catalog order"
+          items:
+            $ref: "#/components/schemas/AvailableModel"

@@ -3,6 +3,7 @@ package io.github.ferdinandmehlan.whisperspring.model;
 import io.github.ferdinandmehlan.whisperspring._native.WhisperNative;
 import io.github.ferdinandmehlan.whisperspring._native.loader.NativeLibrary;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -93,6 +94,15 @@ public class ActiveModelManager implements AutoCloseable {
      */
     public Optional<ModelDescriptor> findModel(String id) {
         return models.find(id);
+    }
+
+    /**
+     * Returns the directory the catalog is scanned from.
+     *
+     * @return the model directory
+     */
+    public Path modelDirectory() {
+        return models.directory();
     }
 
     /**

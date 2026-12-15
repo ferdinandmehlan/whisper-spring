@@ -23,4 +23,9 @@ public record ModelListResponse(
         String holder,
 
         @Schema(description = "Models available to the server, empty when the directory is missing or unsupported")
-        List<ModelInfo> models) {}
+        List<ModelInfo> models,
+
+        @Schema(
+                description =
+                        "Known ggml models the server can download, with their state on this server, in the fixed catalog order")
+        List<AvailableModel> available) {}

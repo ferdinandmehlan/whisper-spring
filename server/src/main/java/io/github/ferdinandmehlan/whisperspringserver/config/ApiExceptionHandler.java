@@ -3,6 +3,9 @@ package io.github.ferdinandmehlan.whisperspringserver.config;
 import io.github.ferdinandmehlan.whisperspring.audio.AudioDecodingException;
 import io.github.ferdinandmehlan.whisperspring.model.ModelLoadException;
 import io.github.ferdinandmehlan.whisperspring.model.ModelNotFoundException;
+import io.github.ferdinandmehlan.whisperspringserver.model.ModelDownloadConflictException;
+import io.github.ferdinandmehlan.whisperspringserver.model.ModelDownloadSpaceException;
+import io.github.ferdinandmehlan.whisperspringserver.model.ModelDownloadUnavailableException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -86,6 +89,44 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ModelLoadException.class)
     public ResponseEntity<ProblemDetail> handleModelLoad(ModelLoadException exception) {
         log.error("A model failed to load", exception);
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
+    }
+
+    /**
+     * Maps a download conflict - the model is already installed, or another download is in flight
+     * - to {@code 409 Conflict}.
+     *
+     * @param exception the conflict
+     * @return a problem detail response
+     */
+    @ExceptionHandler(ModelDownloadConflictException.class)
+    public ResponseEntity<ProblemDetail> handleDownloadConflict(ModelDownloadConflictException exception) {
+        log.warn("Model download conflict: {}", exception.getMessage());
+        return problem(HttpStatus.CONFLICT, exception.getMessage());
+    }
+
+    /**
+     * Maps a disk that cannot fit the model to {@code 507 Insufficient Storage}.
+     *
+     * @param exception the space failure
+     * @return a problem detail response
+     */
+    @ExceptionHandler(ModelDownloadSpaceException.class)
+    public ResponseEntity<ProblemDetail> handleDownloadSpace(ModelDownloadSpaceException exception) {
+        log.warn("Not enough disk space for a model download: {}", exception.getMessage());
+        return problem(HttpStatus.INSUFFICIENT_STORAGE, exception.getMessage());
+    }
+
+    /**
+     * Maps a server that runs without a writable model directory to {@code 503 Service
+     * Unavailable}.
+     *
+     * @param exception the unavailability
+     * @return a problem detail response
+     */
+    @ExceptionHandler(ModelDownloadUnavailableException.class)
+    public ResponseEntity<ProblemDetail> handleDownloadUnavailable(ModelDownloadUnavailableException exception) {
+        log.warn("Model download unavailable: {}", exception.getMessage());
         return problem(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
     }
 
