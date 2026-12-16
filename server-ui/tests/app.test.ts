@@ -119,6 +119,9 @@ test('a transcription waits its turn while another client holds the model', asyn
   await holdModel(page);
   await page.getByRole('button', { name: 'Transcribe', exact: true }).click();
 
+  // The press owns a run, so the URL becomes its own right away.
+  await expect(page).toHaveURL(/\/transcription\/[0-9a-f-]{36}$/);
+
   await expect(page.getByText('waiting for a free model…')).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('.app-chip').filter({ hasText: 'waiting for model' })).toBeVisible();
 
@@ -126,6 +129,10 @@ test('a transcription waits its turn while another client holds the model', asyn
 
   await expect(page.getByText('waiting for a free model…')).toBeHidden({ timeout: 90_000 });
   await expect(page.locator('.segment .text').first()).toBeVisible({ timeout: 90_000 });
+
+  // What streamed in is kept in the browser, so a reload shows the run again.
+  await page.reload();
+  await expect(page.locator('.segment .text').first()).toBeVisible({ timeout: 30_000 });
 });
 
 test('a live session queues behind whoever holds the model', async ({ page }) => {

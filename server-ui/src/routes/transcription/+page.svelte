@@ -1,12 +1,12 @@
 <script lang="ts">
+  import { goto } from '$app/navigation';
+  import { resolve } from '$app/paths';
   import Icon from '#/lib/components/Icon.svelte';
   import WorkArea from '#/lib/layout/WorkArea.svelte';
   import { useInspector } from '#/lib/layout/inspector.svelte';
-  import { formatClock } from '#/lib/components/format';
+  import { history } from '#/lib/transcriptions/history.svelte';
   import { transcription } from '#/lib/transcriptions/transcriptions.svelte';
   import DropCard from '#/lib/transcriptions/DropCard.svelte';
-  import RunHeader from '#/lib/transcriptions/RunHeader.svelte';
-  import SegmentList from '#/lib/transcriptions/SegmentList.svelte';
   import OptionsSection from '#/lib/transcriptions/OptionsSection.svelte';
 
   useInspector('options', inspector);
@@ -14,14 +14,16 @@
   let fileInput = $state<HTMLInputElement | null>(null);
   let dragDepth = $state(0);
 
+  const inFlight = $derived(
+    history.runs.filter((run) => run.status === 'waiting' || run.status === 'transcribing').length
+  );
   const statusLeft = $derived(
-    `${
-      transcription.phase === 'transcribing'
-        ? 'streaming'
-        : transcription.phase === 'waiting'
-          ? 'waiting for model'
-          : 'idle'
-    } · /api/transcription`
+    `${inFlight ? `${inFlight} run${inFlight > 1 ? 's' : ''} in flight` : 'idle'} · /api/transcription`
+  );
+  const statusRight = $derived(
+    history.runs.length
+      ? `${history.runs.length} saved run${history.runs.length > 1 ? 's' : ''}`
+      : 'no saved runs'
   );
 
   function browse() {
@@ -64,7 +66,10 @@
   }
 
   function submit() {
-    void transcription.submit();
+    // The press owns a run: its URL takes over from here, and its page shows
+    // the waiting, the stream and the failure states.
+    const run = transcription.submit();
+    if (run) void goto(resolve('/transcription/[id]', { id: run.id }));
   }
 </script>
 
@@ -72,13 +77,7 @@
   <OptionsSection />
 {/snippet}
 
-<WorkArea
-  crumb="transcription"
-  {statusLeft}
-  statusRight={transcription.segments.length
-    ? `${transcription.segments.length} segments · ${formatClock(transcription.segments.at(-1)?.end ?? 0)}`
-    : 'no run yet'}
->
+<WorkArea crumb="transcription" {statusLeft} {statusRight}>
   <div
     class="stage"
     role="region"
@@ -90,24 +89,12 @@
   >
     <DropCard {browse} {submit} {clearFile} />
 
-    {#if transcription.submitted}
-      <RunHeader submitted={transcription.submitted} />
-    {/if}
-
     {#if transcription.error}
       <div class="error" role="alert">
         <Icon name="alert" size={15} />
-        <div>
-          <p class="error-text">{transcription.error}</p>
-          <p class="error-hint">
-            The server answered, but not with a transcript. Check that it is running and that the
-            selected model exists there.
-          </p>
-        </div>
+        <p class="error-text">{transcription.error}</p>
       </div>
     {/if}
-
-    <SegmentList />
 
     <input
       class="visually-hidden"
@@ -156,13 +143,6 @@
   .error-text {
     font-size: var(--app-fs-md);
     line-height: 1.5;
-  }
-
-  .error-hint {
-    padding-top: 4px;
-    font-size: var(--app-fs-sm);
-    line-height: 1.5;
-    color: var(--app-text-3);
   }
 
   .visually-hidden {

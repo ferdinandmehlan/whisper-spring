@@ -48,12 +48,8 @@
         <Icon name="upload" size={14} />
         Change file
       </Button>
-      <Button
-        variant="primary"
-        disabled={transcription.isLoading || !options.settings.model}
-        onclick={submit}
-      >
-        {transcription.isLoading ? 'Transcribing…' : 'Transcribe'}
+      <Button variant="primary" disabled={!options.settings.model} onclick={submit}>
+        Transcribe
       </Button>
     </div>
   {:else}

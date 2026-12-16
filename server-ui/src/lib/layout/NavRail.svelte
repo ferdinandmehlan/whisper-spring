@@ -31,6 +31,7 @@
   import { page } from '$app/state';
   import Icon from '#/lib/components/Icon.svelte';
   import IconButton from '#/lib/components/IconButton.svelte';
+  import RecentRuns from '#/lib/transcriptions/RecentRuns.svelte';
 
   let { oncollapse }: { oncollapse?: () => void } = $props();
 
@@ -88,12 +89,7 @@
 
   <div class="app-hr"></div>
 
-  <!-- Placeholder, and deliberately empty. Past runs of transcription and live
-       will list here; what it must not do is show a model or a mock entry to
-       look busy. The heading is the whole feature until there is history. -->
-  <section class="recent" aria-labelledby="recent-head">
-    <h2 class="app-eyebrow" id="recent-head">recent</h2>
-  </section>
+  <RecentRuns />
 
   <footer class="rail-foot">
     {#each footerItems as item (item.id)}
@@ -215,27 +211,18 @@
     opacity: 1;
   }
 
-  .recent {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: 8px;
-    padding: 14px 8px;
-  }
-
   .rail-foot {
     display: flex;
     flex-direction: column;
     gap: 6px;
-    padding: 8px 0 4px;
+    padding: 8px 0;
     border-top: 1px solid var(--app-line);
   }
 
   @media (max-width: 1024px) {
     .brand-text,
     .label,
-    .key,
-    .recent {
+    .key {
       display: none;
     }
 
