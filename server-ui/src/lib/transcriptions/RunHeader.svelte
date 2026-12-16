@@ -1,23 +1,28 @@
 <script lang="ts">
   import Icon from '#/lib/components/Icon.svelte';
   import IconButton from '#/lib/components/IconButton.svelte';
-  import { options } from '#/lib/transcriptions/options.svelte.js';
-  import { transcription, type SubmittedRun } from '#/lib/transcriptions/transcriptions.svelte.js';
+  import { formatDateTime } from '#/lib/components/format';
+  import { options } from '#/lib/transcriptions/options.svelte';
+  import { transcription } from '#/lib/transcriptions/transcriptions.svelte';
+  import type { TranscriptionRun } from '#/lib/transcriptions/history.svelte';
 
-  let { submitted }: { submitted: SubmittedRun } = $props();
+  let { run }: { run: TranscriptionRun } = $props();
 </script>
 
 <div class="run">
   <div class="run-head">
     <div class="run-title">
-      <span class="app-eyebrow">last run</span>
-      <span class="file">{submitted.fileName}</span>
-      <span class="app-chip">{submitted.fileSize}</span>
-      <span class="app-chip">{submitted.model}</span>
-      {#if transcription.waiting}
+      <span class="app-eyebrow">run</span>
+      <span class="file">{run.fileName}</span>
+      <span class="app-chip">{formatDateTime(run.createdAt)}</span>
+      <span class="app-chip">{run.fileSize}</span>
+      <span class="app-chip">{run.model}</span>
+      {#if run.status === 'waiting'}
         <span class="app-chip">waiting for model</span>
-      {:else if transcription.isLoading}
+      {:else if run.status === 'transcribing'}
         <span class="app-chip">streaming</span>
+      {:else if run.status === 'failed'}
+        <span class="app-chip">failed</span>
       {/if}
     </div>
 
@@ -30,18 +35,18 @@
       >
         <Icon name="clock" size={14} />
       </IconButton>
-      <IconButton aria-label="Copy transcript" onclick={() => transcription.copy()}>
+      <IconButton aria-label="Copy transcript" onclick={() => transcription.copy(run)}>
         <Icon name="copy" size={14} />
       </IconButton>
-      <IconButton aria-label="Download transcript" onclick={() => transcription.download()}>
+      <IconButton aria-label="Download transcript" onclick={() => transcription.download(run)}>
         <Icon name="download" size={14} />
       </IconButton>
     </div>
   </div>
-  {#if submitted.prompt}
+  {#if run.prompt}
     <p class="run-prompt">
       <span class="app-eyebrow">prompt</span>
-      {submitted.prompt}
+      {run.prompt}
     </p>
   {/if}
 </div>
@@ -78,6 +83,21 @@
     font-weight: 500;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .file::before,
+  .file::after {
+    content: '—';
+    font-weight: 400;
+    color: var(--app-text-3);
+  }
+
+  .file::before {
+    margin-right: 6px;
+  }
+
+  .file::after {
+    margin-left: 6px;
   }
 
   .run-prompt {

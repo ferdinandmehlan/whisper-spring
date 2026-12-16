@@ -1,0 +1,202 @@
+import type { TranscriptionSegment } from './transcriptions.svelte';
+
+/**
+ * Transcription history: every "Transcribe" click starts a run with an id
+ * and a timestamp, streams its segments into it, and keeps it in localStorage
+ * so it stays visitable under `/transcription/<id>` long after the server has
+ * finished with it.
+ *
+ * Runs live in a module store (not in the route's component) for the same
+ * reason as the options store: the transport that feeds a run outlives
+ * navigating away from its page, so a run keeps updating while the user hops
+ * around the SPA, and the sidebar's recent list reads the same source.
+ */
+
+export type RunStatus = 'waiting' | 'transcribing' | 'done' | 'failed';
+
+export interface TranscriptionRun {
+  id: string;
+  createdAt: string;
+  status: RunStatus;
+  segments: TranscriptionSegment[];
+  fileName: string;
+  fileSize: string;
+  model: string;
+  prompt?: string;
+  error?: string;
+}
+
+export interface RunMeta {
+  fileName: string;
+  fileSize: string;
+  model: string;
+  prompt?: string;
+}
+
+const STORAGE_KEY = 'whisper-spring-transcriptions';
+const STORAGE_VERSION = 1;
+
+/** Storage is always capped; the oldest run falls off without a ceremony. */
+const MAX_RUNS = 50;
+
+const INTERRUPTED = 'Interrupted — the page was reloaded or closed mid-run.';
+
+interface StoredHistory {
+  version: number;
+  runs: TranscriptionRun[];
+}
+
+function load(): { runs: TranscriptionRun[]; swept: boolean } {
+  if (typeof window === 'undefined') return { runs: [], swept: false };
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (!stored) return { runs: [], swept: false };
+
+    const parsed = JSON.parse(stored) as StoredHistory | null;
+    if (!parsed || parsed.version !== STORAGE_VERSION || !Array.isArray(parsed.runs)) {
+      // A shape an older build wrote. Unreadable, but not worth an error.
+      return { runs: [], swept: false };
+    }
+
+    // A run a previous page never finished: the fetch went with the
+    // document, so whatever streamed in before the reload is all there is.
+    let swept = false;
+    const runs = parsed.runs.map((run) => {
+      if (run.status === 'waiting' || run.status === 'transcribing') {
+        swept = true;
+        return { ...run, status: 'failed' as const, error: INTERRUPTED };
+      }
+      return run;
+    });
+    return { runs, swept };
+  } catch {
+    // Private mode, or a value written by an older shape.
+    return { runs: [], swept: false };
+  }
+}
+
+/**
+ * Best-effort write. A full quota drops the oldest finished run and retries,
+ * because losing history is better than throwing out of a stream callback;
+ * once nothing can be dropped, this write quietly gives up.
+ */
+function save(runs: TranscriptionRun[]): void {
+  if (typeof window === 'undefined') return;
+
+  let kept = runs.slice(-MAX_RUNS);
+  while (true) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: STORAGE_VERSION, runs: kept }));
+      return;
+    } catch {
+      if (kept.length === 0) return;
+      const next = evict(kept);
+      if (next.length === kept.length) return;
+      kept = next;
+    }
+  }
+}
+
+/** The oldest run first, preferring one that has finished over one in flight. */
+function evict(runs: TranscriptionRun[]): TranscriptionRun[] {
+  const victim =
+    runs.find((run) => run.status !== 'waiting' && run.status !== 'transcribing') ?? runs[0];
+  return runs.filter((run) => run !== victim);
+}
+
+class HistoryState {
+  runs = $state<TranscriptionRun[]>([]);
+
+  #hydrated = false;
+
+  /**
+   * Pull stored runs into memory once. Only hydrate() and write paths call
+   * this: reads (`get`, `recent`) must stay side-effect free because pages
+   * and the sidebar evaluate them inside `$derived` expressions, where
+   * mutating state is forbidden.
+   */
+  #ensure() {
+    if (this.#hydrated) return;
+    this.#hydrated = true;
+
+    const { runs, swept } = load();
+    this.runs = runs;
+    if (swept) save(runs); // so the failure marker survives the very next visit
+  }
+
+  /** Idempotent: the module hydrates itself on client load; this is the backstop. */
+  hydrate() {
+    this.#ensure();
+  }
+
+  get(id: string): TranscriptionRun | undefined {
+    return this.runs.find((run) => run.id === id);
+  }
+
+  /** All runs, newest first: the sidebar reads this directly. */
+  get recent(): TranscriptionRun[] {
+    return [...this.runs].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  createRun(meta: RunMeta): TranscriptionRun {
+    this.#ensure();
+
+    const run: TranscriptionRun = {
+      id: crypto.randomUUID(),
+      createdAt: new Date().toISOString(),
+      status: 'transcribing',
+      segments: [],
+      ...meta
+    };
+    this.runs.push(run);
+    if (this.runs.length > MAX_RUNS) this.runs.splice(0, this.runs.length - MAX_RUNS);
+    save($state.snapshot(this.runs));
+
+    return run;
+  }
+
+  appendSegment(id: string, segment: TranscriptionSegment): void {
+    const run = this.get(id);
+    if (!run || run.status === 'done' || run.status === 'failed') return;
+
+    run.segments.push(segment);
+    save($state.snapshot(this.runs));
+  }
+
+  setStatus(id: string, status: RunStatus, error?: string): void {
+    const run = this.get(id);
+    if (!run) return;
+
+    run.status = status;
+    run.error = status === 'failed' ? (error ?? 'The transcription failed.') : undefined;
+    save($state.snapshot(this.runs));
+  }
+
+  /**
+   * Drop one run from the list. A run that's still streaming simply stops
+   * growing: its transport finds no run to feed anymore and gives up.
+   */
+  remove(id: string): void {
+    this.#ensure();
+    this.runs = this.runs.filter((run) => run.id !== id);
+    save($state.snapshot(this.runs));
+  }
+
+  /** Drop every saved run, including any that are in flight right now. */
+  clear(): void {
+    this.#ensure();
+    this.runs = [];
+    save([]);
+  }
+}
+
+export const history = new HistoryState();
+
+/**
+ * Hydrate before the first component renders: pages and the sidebar read this
+ * store from `$derived` expressions, so a lazy read-mutate would blow up with
+ * `state_unsafe_mutation`. Top-level code runs outside any reactive context,
+ * which makes this the one legal place to touch `$state` on the way in. The
+ * window guard — same one load()/save() use — keeps prerender's Node out.
+ */
+if (typeof window !== 'undefined') history.hydrate();

@@ -3,6 +3,7 @@
   import { useInspector } from '#/lib/layout/inspector.svelte';
   import AboutSection from '#/lib/settings/AboutSection.svelte';
   import AppearanceSection from '#/lib/settings/AppearanceSection.svelte';
+  import HistorySection from '#/lib/settings/HistorySection.svelte';
   import ServerSection from '#/lib/settings/ServerSection.svelte';
   import SettingsSection from '#/lib/settings/SettingsSection.svelte';
 
@@ -21,6 +22,7 @@
   <div class="cols">
     <ServerSection />
     <AppearanceSection />
+    <HistorySection />
     <AboutSection />
   </div>
 </WorkArea>

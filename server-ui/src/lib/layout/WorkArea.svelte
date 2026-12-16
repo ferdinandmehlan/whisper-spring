@@ -7,18 +7,22 @@
     statusRight,
     children
   }: {
-    crumb: string;
+    crumb: string | string[];
     statusLeft?: string;
     statusRight?: string;
     children: Snippet;
   } = $props();
+
+  const segments = $derived(Array.isArray(crumb) ? crumb : [crumb]);
 </script>
 
 <header class="bar">
   <div class="crumbs">
     <span class="dim app-mono">workspace</span>
-    <span class="slash app-mono">/</span>
-    <span class="current">{crumb}</span>
+    {#each segments as segment, i (i)}
+      <span class="slash app-mono">/</span>
+      <span class={i === segments.length - 1 ? 'current' : 'dim current'}>{segment}</span>
+    {/each}
   </div>
 </header>
 

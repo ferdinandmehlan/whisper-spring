@@ -1,4 +1,5 @@
 import { formatBytes, formatTimestampRange } from '#/lib/components/format';
+import { history, type TranscriptionRun } from './history.svelte';
 import { options } from './options.svelte';
 
 export interface TranscriptionSegment {
@@ -30,34 +31,16 @@ interface TranscriptionRequest {
   logprobThreshold?: number;
 }
 
-export interface SubmittedRun {
-  fileName: string;
-  fileSize: string;
-  model: string;
-  prompt?: string;
-}
-
-export type RunPhase = 'idle' | 'waiting' | 'transcribing';
-
+/**
+ * The workbench draft: a picked file, a prompt and whatever stopped the last
+ * submit before a run could start. Everything that happens past a successful
+ * submit belongs to a run in the history store instead.
+ */
 class TranscriptionState {
   file = $state<File | null>(null);
   prompt = $state('');
   isDragging = $state(false);
-  isLoading = $state(false);
-  waiting = $state(false);
-  segments = $state<TranscriptionSegment[]>([]);
   error = $state<string | null>(null);
-  submitted = $state<SubmittedRun | null>(null);
-
-  get text(): string {
-    return this.segments.map((segment) => segment.text.trim()).join(' ');
-  }
-
-  get phase(): RunPhase {
-    if (this.waiting) return 'waiting';
-    if (this.isLoading) return 'transcribing';
-    return 'idle';
-  }
 
   setFile(file: File) {
     this.file = file;
@@ -68,88 +51,89 @@ class TranscriptionState {
     this.file = null;
   }
 
-  reset() {
-    this.file = null;
-    this.prompt = '';
-    this.segments = [];
-    this.error = null;
-    this.submitted = null;
-    this.waiting = false;
-  }
-
-  async submit() {
+  /**
+   * Starts a run and returns it; the caller decides where to point the URL.
+   * The draft is consumed synchronously, so a double click cannot start two
+   * runs from one file, and the transport runs detached from the page that
+   * pressed the button — segments land on the run whether its page is
+   * mounted or not.
+   */
+  submit(): TranscriptionRun | null {
     const file = this.file;
-    if (!file || this.isLoading) return;
+    if (!file) return null;
 
     const prompt = this.prompt.trim();
     const model = options.settings.model;
     if (!model) {
       this.error = 'Select a model first — every request must name one.';
-      return;
+      return null;
     }
 
-    this.isLoading = true;
-    this.segments = [];
     this.error = null;
-    this.submitted = { fileName: file.name, fileSize: formatBytes(file.size), model, prompt };
     this.isDragging = false;
+    this.file = null;
 
+    const run = history.createRun({
+      fileName: file.name,
+      fileSize: formatBytes(file.size),
+      model,
+      prompt: prompt || undefined
+    });
+
+    void this.execute(run.id, {
+      ...$state.snapshot(options.settings),
+      file,
+      model,
+      prompt: prompt || undefined,
+      stream: true
+    });
+
+    return run;
+  }
+
+  private async execute(id: string, request: TranscriptionRequest) {
     try {
-      await streamTranscription(
-        {
-          ...$state.snapshot(options.settings),
-          file,
-          model,
-          prompt: prompt || undefined,
-          stream: true
-        },
-        {
-          onWaiting: () => {
-            this.waiting = true;
-          },
-          onStarted: () => {
-            this.waiting = false;
-          },
-          onSegment: (segment) => {
-            this.segments = [...this.segments, segment];
-          }
-        }
-      );
-      this.file = null;
+      await streamTranscription(request, {
+        onWaiting: () => history.setStatus(id, 'waiting'),
+        onStarted: () => history.setStatus(id, 'transcribing'),
+        onSegment: (segment) => history.appendSegment(id, segment)
+      });
+      history.setStatus(id, 'done');
     } catch (e) {
-      this.error = e instanceof Error ? e.message : 'An error occurred';
-    } finally {
-      this.isLoading = false;
-      this.waiting = false;
+      history.setStatus(id, 'failed', e instanceof Error ? e.message : 'An error occurred');
     }
   }
 
-  exportText(): string {
-    if (!options.settings.includeTimestamps) return this.text.trim();
-    return this.segments
+  exportText(run: TranscriptionRun): string {
+    if (!options.settings.includeTimestamps) return runText(run);
+    return run.segments
       .map(
         (segment) => `${formatTimestampRange(segment.start, segment.end)} ${segment.text.trim()}`
       )
       .join('\n');
   }
 
-  async copy() {
-    if (!this.text) return;
-    await navigator.clipboard.writeText(this.exportText());
+  async copy(run: TranscriptionRun) {
+    const text = this.exportText(run);
+    if (text) await navigator.clipboard.writeText(text);
   }
 
-  download() {
-    const fileName = this.submitted?.fileName;
-    if (!fileName) return;
+  download(run: TranscriptionRun) {
+    const text = this.exportText(run);
+    if (!text) return;
 
-    const blob = new Blob([this.exportText()], { type: 'text/plain' });
+    const blob = new Blob([text], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${fileName.replace(/\.[^/.]+$/, '')}.txt`;
+    link.download = `${run.fileName.replace(/\.[^/.]+$/, '')}.txt`;
     link.click();
     URL.revokeObjectURL(url);
   }
+}
+
+function runText(run: TranscriptionRun): string {
+  return run.segments.map((segment) => segment.text.trim()).join(' ');
 }
 
 export const transcription = new TranscriptionState();

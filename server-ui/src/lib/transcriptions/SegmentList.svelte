@@ -1,12 +1,15 @@
 <script lang="ts">
   import { formatClock } from '#/lib/components/format';
   import { options } from '#/lib/transcriptions/options.svelte';
-  import { transcription } from '#/lib/transcriptions/transcriptions.svelte';
+  import type { RunStatus } from '#/lib/transcriptions/history.svelte';
+  import type { TranscriptionSegment } from '#/lib/transcriptions/transcriptions.svelte';
+
+  let { segments, status }: { segments: TranscriptionSegment[]; status: RunStatus } = $props();
 </script>
 
-{#if transcription.segments.length}
+{#if segments.length}
   <div class="segments" class:stamped={options.settings.includeTimestamps}>
-    {#each transcription.segments as segment, index (index)}
+    {#each segments as segment, index (index)}
       <article class="segment">
         {#if options.settings.includeTimestamps}
           <span class="ts app-mono">{formatClock(segment.start)}</span>
@@ -15,9 +18,9 @@
       </article>
     {/each}
   </div>
-{:else if transcription.waiting}
+{:else if status === 'waiting'}
   <p class="waiting app-mono">waiting for a free model…</p>
-{:else if transcription.isLoading}
+{:else if status === 'transcribing'}
   <p class="waiting app-mono">waiting for the first segment…</p>
 {/if}
 
