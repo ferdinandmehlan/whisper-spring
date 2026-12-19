@@ -24,7 +24,7 @@ dependencies {
 }
 
 tasks.processResources {
-    dependsOn(":buildNativeLibraries", ":downloadTinyModel")
+    dependsOn(":buildNativeLibraries", ":downloadTinyModel", ":downloadVadModel")
 }
 
 tasks.jar {

@@ -59,6 +59,16 @@ tasks.register<Download>("downloadTinyModel") {
 }
 
 /*
+ * Download the Silero VAD model for testing
+ */
+
+tasks.register<Download>("downloadVadModel") {
+    src("https://huggingface.co/ggml-org/silero-v5.1.2/resolve/main/ggml-silero-v5.1.2.bin")
+    dest(file("build/models/ggml-silero-v5.1.2.bin"))
+    onlyIf { !dest.exists() }
+}
+
+/*
  * Native whisper.cpp libraries
  *
  * Builds the whisper.cpp / ggml shared libraries from the submodule for the machine and JVM that run
