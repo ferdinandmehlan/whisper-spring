@@ -6,6 +6,7 @@
   import { viewForKey } from '#/lib/layout/NavRail.svelte';
   import { provideInspector } from '#/lib/layout/inspector.svelte';
   import { models } from '#/lib/models/models.svelte';
+  import { liveOptions } from '#/lib/live/liveOptions.svelte';
   import { history } from '#/lib/transcriptions/history.svelte';
   import { options } from '#/lib/transcriptions/options.svelte';
   import { prefs } from '#/lib/prefs.svelte';
@@ -21,6 +22,7 @@
   onMount(() => {
     prefs.hydrate();
     options.hydrate();
+    liveOptions.hydrate();
     history.hydrate();
     void models.load();
   });
