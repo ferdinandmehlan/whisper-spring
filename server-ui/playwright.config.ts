@@ -2,6 +2,10 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: 'tests',
+  // The model lease is global server state: one test holds it while others
+  // wait their turn, so parallel workers would queue behind each other and
+  // flake. The suite is small enough that determinism wins.
+  workers: 1,
   use: {
     // Base URL to use in actions like `await page.goto('/')`.
     baseURL: 'http://localhost:8080',
