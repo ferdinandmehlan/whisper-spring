@@ -12,7 +12,8 @@ FROM eclipse-temurin:25-jre-resolute@sha256:a0862ac8790c648f6b5db8a113b9990d24fb
 # shipped by this project. The runtime stage provides the CUDA runtime through
 # the NVIDIA base image and the NVIDIA container toolkit mounts the driver.
 #
-# CMAKE_CUDA_ARCHITECTURES is limited to architectures supported by CUDA 13
+# CMAKE_CUDA_ARCHITECTURES must be passed as a build arg and is limited to
+# architectures supported by CUDA 13
 #
 # 61: Pascal (Tesla P40, GTX 1080)
 # 70 : Volta (Tesla V100)
@@ -32,14 +33,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY whisper.cpp /src/whisper.cpp
 
+# Semicolon-separated list of GPU architectures to compile for.
+ARG CMAKE_CUDA_ARCHITECTURES
+
 RUN cmake -S /src/whisper.cpp -B /src/build \
     -DCMAKE_BUILD_TYPE=Release \
     -DBUILD_SHARED_LIBS=ON \
     -DGGML_NATIVE=OFF \
     -DGGML_OPENMP=ON \
     -DGGML_CUDA=ON \
-    #-DCMAKE_CUDA_ARCHITECTURES='75;80;86;89;90' \
-    -DCMAKE_CUDA_ARCHITECTURES='86' \
+    -DCMAKE_CUDA_ARCHITECTURES="${CMAKE_CUDA_ARCHITECTURES}" \
     -DWHISPER_BUILD_TESTS=OFF \
     -DWHISPER_BUILD_EXAMPLES=OFF \
     -DWHISPER_BUILD_SERVER=OFF \

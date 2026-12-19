@@ -90,6 +90,8 @@ dockerCompose {
     if (project.hasProperty("cuda")) {
         useComposeFiles = listOf("../compose-cuda.yaml")
         environment.put("TAG", project.findProperty("TAG") ?: "dev-cuda")
+        buildAdditionalArgs =
+            listOf("--build-arg", "CMAKE_CUDA_ARCHITECTURES=${project.findProperty("CUDA_ARCHITECTURES") ?: "75;86"}")
     }
 
     // The Playwright suite runs against a variant stack layered with
