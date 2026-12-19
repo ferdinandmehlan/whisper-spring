@@ -17,7 +17,9 @@ import java.util.stream.Stream;
  *
  * <p>Recognized files are those ending in {@code .bin} or {@code .gguf} (case-insensitive); the id
  * is the file name with that extension removed, verbatim - {@code ggml-tiny.bin} is the model
- * {@code ggml-tiny}, and no {@code ggml-} prefix or other naming convention is assumed. The
+ * {@code ggml-tiny}, and no {@code ggml-} prefix or other naming convention is assumed. Files with
+ * the {@code ggml-silero-} prefix are helper models - the live engine detects the VAD net itself -
+ * and never appear in the catalog, so they cannot be selected as transcription models. The
  * directory is re-read on every call, so dropping a file in or out takes effect on the next scan
  * without restarting the server. A model maintains its identity only through its file name: two
  * files cannot share an id, but renaming one changes the id clients use.
@@ -28,6 +30,8 @@ import java.util.stream.Stream;
 public class ModelDirectoryScanner {
 
     private static final Set<String> MODEL_FILE_EXTENSIONS = Set.of("bin", "gguf");
+    /** The name prefix of the Silero VAD helper model, which the live engine detects itself. */
+    private static final String VAD_MODEL_PREFIX = "ggml-silero-";
     private static final Comparator<ModelDescriptor> BY_FILE_NAME =
             Comparator.comparing(descriptor -> descriptor.path().getFileName().toString());
 
@@ -97,7 +101,11 @@ public class ModelDirectoryScanner {
         if (!MODEL_FILE_EXTENSIONS.contains(extension)) {
             return null;
         }
-        return new ModelDescriptor(fileName.substring(0, dot), file, size(file));
+        String id = fileName.substring(0, dot);
+        if (id.startsWith(VAD_MODEL_PREFIX)) {
+            return null;
+        }
+        return new ModelDescriptor(id, file, size(file));
     }
 
     /**

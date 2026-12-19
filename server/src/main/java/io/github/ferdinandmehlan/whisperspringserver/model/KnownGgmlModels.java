@@ -4,18 +4,34 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * The whisper.cpp ggml models the server can download.
+ * The ggml models the server can download.
  *
  * <p>The catalog is the fixed set of {@code ggml-*.bin} files published by the whisper.cpp project
- * on Hugging Face, including the quantized ({@code q5_0}/{@code q5_1}/{@code q8_0}) variants;
- * ids and sizes are stable, so they are listed here rather than fetched from a remote index. The
- * sizes are the published file sizes, used for the storage display and as a lower bound for the
- * free-space check before a download starts.
+ * on Hugging Face, including the quantized ({@code q5_0}/{@code q5_1}/{@code q8_0}) variants, plus
+ * the Silero voice-activity-detection helper model that live transcription uses. Ids and sizes are
+ * stable, so they are listed here rather than fetched from a remote index. The sizes are the
+ * published file sizes, used for the storage display and as a lower bound for the free-space check
+ * before a download starts.
+ *
+ * <p>Most entries download from the shared {@code whisper.model-download.base-url}; an entry may
+ * carry an explicit URL when its file lives in a different repository - the Silero model does.
  *
  * @param id the model id, the file name without the {@code .bin} extension
  * @param sizeBytes the size of the published model file in bytes
+ * @param url the explicit download URL, or {@code null} when the model lives in the shared base
+ *     URL
  */
-public record KnownGgmlModels(String id, long sizeBytes) {
+public record KnownGgmlModels(String id, long sizeBytes, String url) {
+
+    /**
+     * Creates a catalog entry that downloads from the shared base URL.
+     *
+     * @param id the model id
+     * @param sizeBytes the size of the published model file in bytes
+     */
+    public KnownGgmlModels(String id, long sizeBytes) {
+        this(id, sizeBytes, null);
+    }
 
     private static final List<KnownGgmlModels> CATALOG = List.of(
             new KnownGgmlModels("ggml-tiny.en", 75_643_553L),
@@ -50,7 +66,11 @@ public record KnownGgmlModels(String id, long sizeBytes) {
             new KnownGgmlModels("ggml-large-v3-q5_0", 1_081_140_203L),
             new KnownGgmlModels("ggml-large-v3-turbo", 1_556_451_153L),
             new KnownGgmlModels("ggml-large-v3-turbo-q5_0", 574_041_195L),
-            new KnownGgmlModels("ggml-large-v3-turbo-q8_0", 874_188_075L));
+            new KnownGgmlModels("ggml-large-v3-turbo-q8_0", 874_188_075L),
+            new KnownGgmlModels(
+                    "ggml-silero-v5.1.2",
+                    885_098L,
+                    "https://huggingface.co/ggml-org/silero-v5.1.2/resolve/main/ggml-silero-v5.1.2.bin"));
 
     /**
      * Lists the known models, smallest first.

@@ -56,6 +56,17 @@ class ModelDirectoryScannerTest {
     }
 
     @Test
+    void testExcludesTheSileroVadHelperModel() throws IOException {
+        Files.createFile(directory.resolve("ggml-silero-v5.1.2.bin"));
+        Files.createFile(directory.resolve("ggml-tiny.bin"));
+
+        List<ModelDescriptor> models = scanner.scan();
+
+        assertThat(models).extracting(ModelDescriptor::id).containsExactly("ggml-tiny");
+        assertThat(scanner.find("ggml-silero-v5.1.2")).isEmpty();
+    }
+
+    @Test
     void testReportsTheFileSize() throws IOException {
         Path modelFile = Files.createFile(directory.resolve("size-model.bin"));
         Files.write(modelFile, new byte[42]);
