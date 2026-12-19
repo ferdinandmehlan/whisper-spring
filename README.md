@@ -67,6 +67,7 @@ Some of the important tasks include:
 |----------------------------------|---------------------------------------------------------------------------------------------------------------|
 | `./gradlew composeUp`            | Start the whisper-spring-server in containerized setup (open at http://localhost:8080)                        |
 | `./gradlew composeUp -Pcuda`     | Start the whisper-spring-server in containerized setup with cuda acceleration (open at http://localhost:8080) |
+| `./gradlew composeUp -Pcuda -PCUDA_ARCHITECTURES="86"` | Compile the CUDA image for the given GPU architectures (e.g. `86`, Ampere)                    |
 | `./gradlew composeDown`          | Stop the container                                                                                            |
 | `./gradlew clean`                | Clean build artifacts, caches, and generated files                                                            |
 | `./gradlew check`                | Run all tests and formatting checks                                                                           |
