@@ -182,6 +182,41 @@ public class ActiveModelManager implements AutoCloseable {
     }
 
     /**
+     * Attempts to acquire the model for exclusive use, waiting up to the given time.
+     *
+     * <p>Like {@link #acquire(String, String, Runnable)}, this call loads the model first when
+     * needed and queues behind the current holder in fair order - but it gives up and returns
+     * {@code null} instead of waiting indefinitely. Callers that must not be blocked for
+     * arbitrary times, like partial transcriptions that can simply be skipped when the model
+     * stays busy, use this.
+     *
+     * @param modelId the model to use, from the catalog
+     * @param holder a short description of the work, for reporting while it holds the model
+     * @param timeoutMs how long to wait for the usage slot before giving up, {@code 0} for no
+     *     wait at all
+     * @return a lease that grants exclusive use of the model until it is closed, or
+     *     {@code null} when the model was not available within the timeout
+     * @throws ModelNotFoundException when no model with that id exists
+     * @throws ModelLoadException when the model file exists but cannot be loaded
+     * @throws InterruptedException when the caller is interrupted while queued
+     */
+    public ActiveModel tryAcquire(String modelId, String holder, long timeoutMs)
+            throws InterruptedException {
+        Objects.requireNonNull(modelId, "modelId");
+        ModelDescriptor model = requireModel(modelId);
+        long startedAt = System.nanoTime();
+        if (!usageSlot.tryAcquire(Math.max(0, timeoutMs), TimeUnit.MILLISECONDS)) {
+            return null;
+        }
+        try {
+            return activation(model, holder, queueWaitMillis(startedAt));
+        } catch (RuntimeException | Error failure) {
+            usageSlot.release();
+            throw failure;
+        }
+    }
+
+    /**
      * Tells whether this caller would queue instead of going straight through. Both a held model
      * and an existing queue mean waiting.
      *

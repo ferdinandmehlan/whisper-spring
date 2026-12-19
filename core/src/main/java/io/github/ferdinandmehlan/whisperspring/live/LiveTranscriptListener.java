@@ -34,8 +34,10 @@ public interface LiveTranscriptListener {
 
     /**
      * Called once, when the session is ready to transcribe buffered audio.
+     *
+     * @param engineType which engine runs the session, as reported by the engine itself
      */
-    void started();
+    void started(String engineType);
 
     /**
      * Called when the session ends with an error. No further callbacks follow.
@@ -43,4 +45,11 @@ public interface LiveTranscriptListener {
      * @param cause why the session failed
      */
     void failed(Throwable cause);
+
+    /**
+     * Called exactly once when the session is fully finished: all buffered audio has been
+     * processed and the final sweep has delivered whatever remained. The server may close the
+     * connection after this callback.
+     */
+    void completed();
 }
