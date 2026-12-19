@@ -3,10 +3,20 @@
   import IconButton from '#/lib/components/IconButton.svelte';
   import Button from '#/lib/components/Button.svelte';
   import { live } from '#/lib/live/live.svelte.js';
+
+  const hasLines = $derived(live.partial !== null || live.committed.length > 0);
+
+  /** 4200 -> 00:04.2, 95300 -> 01:35.3 */
+  function formatLineTime(ms: number): string {
+    const totalSeconds = ms / 1000;
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds - minutes * 60;
+    return `${String(minutes).padStart(2, '0')}:${seconds < 10 ? '0' : ''}${seconds.toFixed(1)}`;
+  }
 </script>
 
 <div class="stream">
-  {#if live.messages.length}
+  {#if hasLines}
     <div class="head">
       <span class="app-sub">transcript</span>
       <div class="actions">
@@ -22,11 +32,26 @@
     </div>
   {/if}
 
-  {#each live.messages as message, index (index)}
-    <p class="line">{message}</p>
+  {#if live.partial}
+    <p class="line partial">
+      {#if live.partial.t0 !== null}
+        <span class="t app-mono">{formatLineTime(live.partial.t0)}</span>
+      {/if}
+      {live.partial.text}
+      {#if live.isRecording}<span class="caret"></span>{/if}
+    </p>
+  {/if}
+
+  {#each live.committed as line, index (index)}
+    <p class="line">
+      {#if line.t0 !== null}
+        <span class="t app-mono">{formatLineTime(line.t0)}</span>
+      {/if}
+      {line.text}
+    </p>
   {/each}
 
-  {#if live.isRecording}
+  {#if live.isRecording && !live.partial}
     <span class="caret"></span>
   {/if}
 </div>
@@ -79,6 +104,19 @@
 
   .line:last-of-type {
     color: var(--app-text);
+  }
+
+  /* The open utterance: it is still being re-decoded, so it reads faint until it commits. */
+  .line.partial {
+    color: var(--app-text-3);
+  }
+
+  .t {
+    margin-right: 10px;
+    font-size: var(--app-fs-sm);
+    font-weight: 400;
+    color: var(--app-text-3);
+    font-variant-numeric: tabular-nums;
   }
 
   .caret {

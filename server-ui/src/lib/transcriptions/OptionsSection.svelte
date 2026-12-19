@@ -5,30 +5,8 @@
   import Slider from '#/lib/components/Slider.svelte';
   import Switch from '#/lib/components/Switch.svelte';
   import ModelSelect from '#/lib/models/ModelSelect.svelte';
+  import { LANGUAGES } from '#/lib/languages';
   import { options } from '#/lib/transcriptions/options.svelte';
-
-  const LANGUAGES: { value: string; label: string }[] = [
-    { value: 'auto', label: 'Auto-detect' },
-    { value: 'en', label: 'English' },
-    { value: 'de', label: 'German' },
-    { value: 'fr', label: 'French' },
-    { value: 'es', label: 'Spanish' },
-    { value: 'it', label: 'Italian' },
-    { value: 'pt', label: 'Portuguese' },
-    { value: 'nl', label: 'Dutch' },
-    { value: 'ja', label: 'Japanese' },
-    { value: 'zh', label: 'Chinese' },
-    { value: 'ko', label: 'Korean' },
-    { value: 'ru', label: 'Russian' },
-    { value: 'ar', label: 'Arabic' },
-    { value: 'hi', label: 'Hindi' },
-    { value: 'tr', label: 'Turkish' },
-    { value: 'pl', label: 'Polish' },
-    { value: 'sv', label: 'Swedish' },
-    { value: 'da', label: 'Danish' },
-    { value: 'fi', label: 'Finnish' },
-    { value: 'no', label: 'Norwegian' }
-  ];
 
   const BEST_OF = [1, 2, 3, 4, 5, 6, 7, 8];
   const BEAMS = [-1, 1, 2, 3, 4, 5];

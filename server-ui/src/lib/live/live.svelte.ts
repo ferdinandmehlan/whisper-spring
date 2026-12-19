@@ -2,23 +2,37 @@ export const WAVE_BARS = 68;
 export const SAMPLE_RATE = 16000;
 export const BLOCK_SIZE = 4096;
 
+/** Client-to-server envelope that asks the engine to commit the still-open utterance. */
+const STOP_MESSAGE = '{"type":"stop"}';
+
+import { DEFAULT_LIVE_SETTINGS, liveOptions } from '#/lib/live/liveOptions.svelte';
 import { options } from '#/lib/transcriptions/options.svelte';
 
-/** Control messages the live socket sends alongside plain transcript lines. */
+/** One transcript line. t0/t1 are absolute ms from session start; the sliding engine sends none. */
+interface LiveLine {
+  text: string;
+  t0: number | null;
+  t1: number | null;
+}
+
+/** Protocol v2: every frame is a JSON envelope with a type field. */
 interface LiveControlMessage {
-  type: 'waiting' | 'started' | 'error';
-  model: string;
+  type: 'waiting' | 'started' | 'partial' | 'committed' | 'error';
+  engine?: string;
+  text?: string;
+  t0?: number;
+  t1?: number;
   message?: string;
 }
 
 function parseControl(raw: string): LiveControlMessage | null {
   try {
     const parsed = JSON.parse(raw) as Partial<LiveControlMessage>;
-    if (parsed && typeof parsed.type === 'string' && typeof parsed.model === 'string') {
+    if (parsed && typeof parsed.type === 'string') {
       return parsed as LiveControlMessage;
     }
   } catch {
-    // Transcript lines are plain text, only control frames are JSON.
+    // The protocol is JSON only; ignore anything that is not a parseable envelope.
   }
   return null;
 }
@@ -27,15 +41,24 @@ class LiveState {
   isRecording = $state(false);
   isConnecting = $state(false);
   waiting = $state(false);
-  messages = $state<string[]>([]);
+  /** Final lines, in order of arrival. */
+  committed = $state<LiveLine[]>([]);
+  /** The open utterance so far, replaced by each partial; at most one. */
+  partial = $state<LiveLine | null>(null);
+  /** Which engine the server reports for the session: "vad" or "sliding". */
+  engine = $state<string | null>(null);
   level = $state(0);
   levels = $state<number[]>([]);
   error = $state<string | null>(null);
-  segments = $state(0);
   elapsedMs = $state(0);
 
+  get segments(): number {
+    return this.committed.length;
+  }
+
   get transcript(): string {
-    return this.messages.join(' ');
+    const lines = this.partial ? [...this.committed, this.partial] : this.committed;
+    return lines.map((line) => line.text).join(' ');
   }
 
   get phase(): 'connecting' | 'waiting' | 'recording' | 'idle' {
@@ -52,6 +75,7 @@ class LiveState {
   #gain: GainNode | null = null;
   #startedAt = 0;
   #ticker: ReturnType<typeof setInterval> | null = null;
+  #closeTimer: ReturnType<typeof setTimeout> | null = null;
 
   async toggle() {
     if (this.isRecording || this.isConnecting) {
@@ -70,9 +94,10 @@ class LiveState {
       return;
     }
 
-    this.messages = [];
+    this.committed = [];
+    this.partial = null;
+    this.engine = null;
     this.levels = [];
-    this.segments = 0;
     this.elapsedMs = 0;
     this.level = 0;
     this.waiting = false;
@@ -125,15 +150,8 @@ class LiveState {
       };
 
       this.#ws.onmessage = (event: MessageEvent) => {
-        const data = String(event.data);
-        const control = parseControl(data);
-
-        if (control === null) {
-          // A transcript line, the actual product of the session.
-          this.messages = [...this.messages, data];
-          this.segments += 1;
-          return;
-        }
+        const control = parseControl(String(event.data));
+        if (control === null) return;
 
         switch (control.type) {
           case 'waiting':
@@ -141,6 +159,21 @@ class LiveState {
             break;
           case 'started':
             this.waiting = false;
+            this.engine = control.engine ?? null;
+            break;
+          case 'partial':
+            if (typeof control.text === 'string' && control.text) {
+              this.partial = { text: control.text, t0: control.t0 ?? null, t1: null };
+            }
+            break;
+          case 'committed':
+            if (typeof control.text === 'string' && control.text) {
+              this.partial = null;
+              this.committed = [
+                ...this.committed,
+                { text: control.text, t0: control.t0 ?? null, t1: control.t1 ?? null }
+              ];
+            }
             break;
           case 'error':
             this.error = control.message ?? 'Transcription failed on the server';
@@ -159,10 +192,10 @@ class LiveState {
       };
 
       this.#ws.onclose = () => {
-        if (this.isRecording) {
+        if (this.isRecording || this.isConnecting) {
           this.error = 'Connection closed';
         }
-        this.stop();
+        this.#finish();
       };
     } catch (e) {
       this.isConnecting = false;
@@ -185,14 +218,42 @@ class LiveState {
     this.isConnecting = false;
     this.isRecording = false;
     this.waiting = false;
-    this.cleanup();
+    this.#stopAudio();
+
+    const socket = this.#ws;
+    if (socket && socket.readyState === WebSocket.OPEN) {
+      // Ask the server to commit the still-open utterance; it closes the connection once the
+      // final sweep has delivered its last line, and onclose finishes the shutdown.
+      socket.send(STOP_MESSAGE);
+      this.#closeTimer = setTimeout(() => {
+        if (this.#ws === socket) this.cleanup();
+      }, 8000);
+      return;
+    }
+    this.#finish();
   }
 
   clear() {
-    this.messages = [];
-    this.segments = 0;
+    this.committed = [];
+    this.partial = null;
     this.elapsedMs = 0;
     this.error = null;
+  }
+
+  /**
+   * The server commits the still-open utterance in a final sweep and delivers it as a committed
+   * line before closing; whatever is still open here (an empty sweep, or a connection that
+   * dropped mid-sweep) is promoted from the last partial, the most recent decode of the same
+   * utterance.
+   */
+  #promotePartial() {
+    if (this.partial && this.partial.text) {
+      this.committed = [
+        ...this.committed,
+        { text: this.partial.text, t0: this.partial.t0, t1: null }
+      ];
+    }
+    this.partial = null;
   }
 
   #pushLevel(value: number) {
@@ -201,7 +262,21 @@ class LiveState {
     this.levels = next;
   }
 
-  cleanup() {
+  /**
+   * Finalizes the shutdown: the server's final sweep has been given its chance, so the
+   * leftover partial becomes the last line and every resource is released.
+   */
+  #finish() {
+    if (this.#closeTimer) {
+      clearTimeout(this.#closeTimer);
+      this.#closeTimer = null;
+    }
+    this.#promotePartial();
+    this.cleanup();
+  }
+
+  /** Stops the microphone and the level meter, keeping the socket open for the final sweep. */
+  #stopAudio() {
     this.level = 0;
 
     if (this.#ticker) {
@@ -224,6 +299,13 @@ class LiveState {
       this.#audioCtx.close().catch(() => {});
       this.#audioCtx = null;
     }
+    if (this.#stream) {
+      this.#stream.getTracks().forEach((track) => track.stop());
+      this.#stream = null;
+    }
+  }
+
+  cleanup() {
     if (this.#ws) {
       const socket = this.#ws;
       this.#ws = null;
@@ -235,17 +317,36 @@ class LiveState {
         socket.close();
       }
     }
-    if (this.#stream) {
-      this.#stream.getTracks().forEach((track) => track.stop());
-      this.#stream = null;
-    }
   }
 }
 
+/**
+ * The /api/live URL with the live options as query parameters, extending the existing
+ * ?model= convention. Defaults are omitted so the URL stays short when they are fine.
+ */
 function liveUrl(model: string): string {
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const query = `model=${encodeURIComponent(model)}`;
-  return `${proto}//${window.location.host}/api/live?${query}`;
+  const s = liveOptions.settings;
+  const params = [`model=${encodeURIComponent(model)}`];
+  if (s.language !== DEFAULT_LIVE_SETTINGS.language) {
+    params.push(`language=${encodeURIComponent(s.language)}`);
+  }
+  if (!s.vadEnabled) {
+    params.push('vad=false');
+  }
+  if (s.sensitivity !== DEFAULT_LIVE_SETTINGS.sensitivity) {
+    params.push(`sensitivity=${s.sensitivity}`);
+  }
+  if (s.minSilenceMs !== DEFAULT_LIVE_SETTINGS.minSilenceMs) {
+    params.push(`minSilenceMs=${s.minSilenceMs}`);
+  }
+  if (s.maxUtteranceMs !== DEFAULT_LIVE_SETTINGS.maxUtteranceMs) {
+    params.push(`maxUtteranceMs=${s.maxUtteranceMs}`);
+  }
+  if (s.partialIntervalMs !== DEFAULT_LIVE_SETTINGS.partialIntervalMs) {
+    params.push(`partialIntervalMs=${s.partialIntervalMs}`);
+  }
+  return `${proto}//${window.location.host}/api/live?${params.join('&')}`;
 }
 
 export const live = new LiveState();
