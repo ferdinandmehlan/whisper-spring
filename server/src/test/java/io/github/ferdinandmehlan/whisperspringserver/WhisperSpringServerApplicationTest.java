@@ -8,6 +8,6 @@ public class WhisperSpringServerApplicationTest extends BaseIntegrationTest {
 
     @Test
     public void testContextLoads() {
-        assertThat(testRestTemplate).isNotNull();
+        assertThat(restTestClient).isNotNull();
     }
 }
