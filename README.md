@@ -85,7 +85,7 @@ To use whisper-spring with a spring application add the dependency:
 
 ```gradle
 dependencies {
-    implementation("io.github.ferdinandmehlan:whisper-spring:0.2.0")
+    implementation("io.github.ferdinandmehlan:whisper-spring:0.3.0")
 }
 ```
 
@@ -155,7 +155,7 @@ Alternatively the published docker image can be used like this:
 docker run -p 8080:8080 \
   -e WHISPER_MODEL_DIR=/app/models \
   -v ./models:/app/models \
-  ghcr.io/ferdinandmehlan/whisper-spring-server:0.2.0
+  ghcr.io/ferdinandmehlan/whisper-spring-server:0.3.0
 ```
 
 Alternatively with CUDA acceleration :
@@ -165,7 +165,7 @@ docker run -p 8080:8080 \
   -e WHISPER_MODEL_DIR=/app/models \
   -v ./models:/app/models \
   --gpus all \
-  ghcr.io/ferdinandmehlan/whisper-spring-server:0.2.0-cuda
+  ghcr.io/ferdinandmehlan/whisper-spring-server:0.3.0-cuda
 ```
 Then use as above. Every request carries the model id, e.g. `-F "model=ggml-tiny"`, and the
 server lists what is on offer under `GET /v1/models`.
