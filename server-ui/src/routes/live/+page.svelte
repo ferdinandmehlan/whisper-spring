@@ -47,7 +47,8 @@
 <style>
   .stage {
     display: flex;
-    min-height: 100%;
+    height: 100%;
+    overflow: hidden;
     flex-direction: column;
   }
 
