@@ -163,11 +163,14 @@ class LiveState {
             break;
           case 'partial':
             if (typeof control.text === 'string' && control.text) {
+              // A transcript frame proves the model is no longer queued behind a holder.
+              this.waiting = false;
               this.partial = { text: control.text, t0: control.t0 ?? null, t1: null };
             }
             break;
           case 'committed':
             if (typeof control.text === 'string' && control.text) {
+              this.waiting = false;
               this.partial = null;
               this.committed = [
                 ...this.committed,
@@ -210,6 +213,7 @@ class LiveState {
       } else {
         this.error = 'An unexpected error occurred';
       }
+      this.#stopAudio();
       this.cleanup();
     }
   }

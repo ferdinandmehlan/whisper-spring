@@ -40,14 +40,15 @@
   {#if liveOptions.settings.vadEnabled}
     <div class="app-field">
       <div class="app-field-head">
-        <span class="app-sub">speech sensitivity</span>
+        <span class="app-sub">speech threshold</span>
         <span class="app-mono app-value">{liveOptions.settings.sensitivity.toFixed(2)}</span>
       </div>
       <Slider
         min="0"
         max="1"
         step="0.05"
-        aria-label="Speech sensitivity"
+        aria-label="Speech threshold"
+        title="Higher counts only clear speech; lower also catches quiet or hesitant voices"
         disabled={busy}
         bind:value={liveOptions.settings.sensitivity}
         onchange={() => liveOptions.persist()}

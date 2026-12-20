@@ -121,14 +121,28 @@ class VadLiveTranscriptionEngineTest extends BaseIntegrationTest {
                     .isFalse();
         }
 
-        // once the silence is well past, the utterance before it is no longer re-decoded as partial
+        // The pre-silence utterance must not be re-decoded after it commits: checked by emission
+        // order (seq), not feed position, since the feed outruns the consumer on slow machines.
+        // The closing commit is the one whose t1 sits at the gap, not merely any commit before it.
+        Long closingCommitSeq = null;
+        for (Event event : listener.committed) {
+            Long t0 = event.transcript().t0Ms();
+            Long t1 = event.transcript().t1Ms();
+            if (t0 != null && t0 < GAP_START_MS + 200 && t1 != null && t1 > GAP_START_MS - 1000) {
+                closingCommitSeq = event.seq();
+                break;
+            }
+        }
+        assertThat(closingCommitSeq)
+                .as("the utterance before the silence gets committed")
+                .isNotNull();
         for (Event event : listener.partials) {
             Long t0 = event.transcript().t0Ms();
-            assertThat(t0 != null && t0 < GAP_START_MS + 200 && event.audioTimeMs() > GAP_END_MS + 400)
+            assertThat(t0 == null || t0 >= GAP_START_MS + 200 || event.seq() < closingCommitSeq)
                     .as(
-                            "the utterance before the silence is not re-decoded after %d ms (this partial started at %d ms and arrived at %d ms)",
-                            GAP_END_MS, t0, event.audioTimeMs())
-                    .isFalse();
+                            "the utterance before the silence is not re-decoded after it committed (this partial started at %d ms, fed at %d ms, seq %d of %d)",
+                            t0, event.audioTimeMs(), event.seq(), closingCommitSeq)
+                    .isTrue();
         }
 
         // the speech after the silence is picked up and committed
@@ -163,15 +177,22 @@ class VadLiveTranscriptionEngineTest extends BaseIntegrationTest {
         }
     }
 
-    private record Event(LiveTranscript transcript, long audioTimeMs) {}
+    /**
+     * One recorded engine event: the transcript, the audio position that had been fed when the
+     * event was emitted (diagnostics only - the feed can run ahead of the consumer), and the
+     * emission order from the shared counter (the authoritative ordering).
+     */
+    private record Event(LiveTranscript transcript, long audioTimeMs, long seq) {}
 
     /**
      * Records every engine event together with the audio position that had been fed when the
-     * event was emitted.
+     * event was emitted. All events come from the engine's single consumer thread, so the shared
+     * counter yields their true order.
      */
     private static final class RecordingListener implements LiveTranscriptListener {
 
         final AtomicLong audioTimeMs = new AtomicLong();
+        private final AtomicLong seq = new AtomicLong();
         private final List<Event> partials = new CopyOnWriteArrayList<>();
         private final List<Event> committed = new CopyOnWriteArrayList<>();
         private final List<Throwable> failures = new CopyOnWriteArrayList<>();
@@ -181,13 +202,13 @@ class VadLiveTranscriptionEngineTest extends BaseIntegrationTest {
 
         @Override
         public void partial(LiveTranscript transcript) {
-            partials.add(new Event(transcript, audioTimeMs.get()));
+            partials.add(new Event(transcript, audioTimeMs.get(), seq.incrementAndGet()));
             signal();
         }
 
         @Override
         public void committed(LiveTranscript transcript) {
-            committed.add(new Event(transcript, audioTimeMs.get()));
+            committed.add(new Event(transcript, audioTimeMs.get(), seq.incrementAndGet()));
             signal();
         }
 

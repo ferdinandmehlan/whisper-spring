@@ -7,11 +7,20 @@
   const hasLines = $derived(live.partial !== null || live.committed.length > 0);
 
   let scroller: HTMLDivElement;
+  /* True while the user is at (or within a few pixels of) the bottom, so new
+     lines follow along; scrolling up to read older lines detaches the view. */
+  let pinnedToBottom = $state(true);
+
+  function onScroll() {
+    if (!scroller) return;
+    pinnedToBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 24;
+  }
 
   /* The transcript grows as fast as the mouth: whenever a line commits or the
-     partial refreshes, anchor the newest line to the bottom of the scroller. */
+     partial refreshes, anchor the newest line to the bottom — but only when
+     the reader has not scrolled up to look at older lines. */
   $effect(() => {
-    if (live.partial || live.committed.length > 0) {
+    if (pinnedToBottom && (live.partial || live.committed.length > 0)) {
       scroller.scrollTop = scroller.scrollHeight;
     }
   });
@@ -42,7 +51,7 @@
     </div>
   {/if}
 
-  <div class="lines app-scroll" bind:this={scroller}>
+  <div class="lines app-scroll" bind:this={scroller} onscroll={onScroll}>
     {#each live.committed as line, index (index)}
       <p class="line">
         {#if line.t0 !== null}
