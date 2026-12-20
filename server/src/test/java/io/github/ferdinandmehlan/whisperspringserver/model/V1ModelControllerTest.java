@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.ferdinandmehlan.whisperspringserver.BaseIntegrationTest;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
@@ -51,8 +50,7 @@ public class V1ModelControllerTest extends BaseIntegrationTest {
 
     @Test
     public void testAnUnknownModelFailsWithTheOpenAiErrorShape() {
-        ResponseEntity<String> response =
-                testRestTemplate.exchange("/v1/models/no-such-model", HttpMethod.GET, null, String.class);
+        ResponseEntity<String> response = get("/v1/models/no-such-model");
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(response.getBody())
@@ -63,7 +61,7 @@ public class V1ModelControllerTest extends BaseIntegrationTest {
     }
 
     private ResponseEntity<String> get(String path) {
-        return testRestTemplate.exchange(path, HttpMethod.GET, null, String.class);
+        return toResponseEntity(restTestClient.get().uri(path).exchange().returnResult(String.class));
     }
 
     private static JsonNode findModel(JsonNode data, String id) {

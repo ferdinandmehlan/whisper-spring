@@ -98,9 +98,12 @@ public class ModelDownloadControllerTest extends BaseIntegrationTest {
 
     @Test
     public void testADownloadStartsAndInstallsTheModel() throws InterruptedException {
-        ResponseEntity<Void> start =
-                testRestTemplate.postForEntity("/api/models/" + INSTALLED_MODEL + "/download", null, Void.class);
-        assertThat(start.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        restTestClient
+                .post()
+                .uri("/api/models/" + INSTALLED_MODEL + "/download")
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.ACCEPTED);
 
         awaitInstalled(INSTALLED_MODEL);
 
@@ -113,11 +116,14 @@ public class ModelDownloadControllerTest extends BaseIntegrationTest {
 
     @Test
     public void testStartingAnInstalledModelIsAConflict() throws InterruptedException {
-        testRestTemplate.postForEntity("/api/models/" + CONFLICT_MODEL + "/download", null, Void.class);
+        restTestClient.post().uri("/api/models/" + CONFLICT_MODEL + "/download").exchange();
         awaitInstalled(CONFLICT_MODEL);
 
-        ResponseEntity<String> response =
-                testRestTemplate.postForEntity("/api/models/" + CONFLICT_MODEL + "/download", null, String.class);
+        ResponseEntity<String> response = toResponseEntity(restTestClient
+                .post()
+                .uri("/api/models/" + CONFLICT_MODEL + "/download")
+                .exchange()
+                .returnResult(String.class));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(response.getBody()).contains("already installed");
@@ -125,8 +131,11 @@ public class ModelDownloadControllerTest extends BaseIntegrationTest {
 
     @Test
     public void testAnUnknownModelIsRejectedWithNotFound() {
-        ResponseEntity<String> response =
-                testRestTemplate.postForEntity("/api/models/no-such-model/download", null, String.class);
+        ResponseEntity<String> response = toResponseEntity(restTestClient
+                .post()
+                .uri("/api/models/no-such-model/download")
+                .exchange()
+                .returnResult(String.class));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(response.getBody()).contains("\"code\":\"model_not_found\"");
@@ -134,17 +143,23 @@ public class ModelDownloadControllerTest extends BaseIntegrationTest {
 
     @Test
     public void testCancelWithoutAnInFlightDownloadIsAConflict() {
-        ResponseEntity<String> response = testRestTemplate.postForEntity(
-                "/api/models/" + INSTALLED_MODEL + "/download/cancel", null, String.class);
+        ResponseEntity<String> response = toResponseEntity(restTestClient
+                .post()
+                .uri("/api/models/" + INSTALLED_MODEL + "/download/cancel")
+                .exchange()
+                .returnResult(String.class));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(response.getBody()).contains("No download");
     }
 
     private ModelListResponse models() {
-        return testRestTemplate
-                .getForEntity("/api/models", ModelListResponse.class)
-                .getBody();
+        return restTestClient
+                .get()
+                .uri("/api/models")
+                .exchange()
+                .returnResult(ModelListResponse.class)
+                .getResponseBody();
     }
 
     private AvailableModel response(String id) {

@@ -4,13 +4,12 @@ import io.github.ferdinandmehlan.whisperspringserver.transcription.api.Transcrip
 import io.github.ferdinandmehlan.whisperspringtestcommon.BaseTest;
 import java.nio.file.Path;
 import java.util.UUID;
-import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.testcontainers.containers.BindMode;
@@ -46,7 +45,8 @@ public abstract class BaseContainerTest extends BaseTest {
 
     private static final GenericContainer<?> SERVER = startServer();
 
-    private final TestRestTemplate testRestTemplate = new TestRestTemplate();
+    private final RestTestClient restTestClient =
+            RestTestClient.bindToServer().baseUrl(serverUrl()).build();
 
     private static GenericContainer<?> startServer() {
         GenericContainer<?> container = new GenericContainer<>(SERVER_IMAGE)
@@ -95,8 +95,13 @@ public abstract class BaseContainerTest extends BaseTest {
      * @return the response of the server
      */
     protected ResponseEntity<TranscriptionResponse> transcribe(Resource file) {
-        return testRestTemplate.postForEntity(
-                serverUrl() + "/api/transcription", multipartRequest(file, false), TranscriptionResponse.class);
+        return toResponseEntity(restTestClient
+                .post()
+                .uri(serverUrl() + "/api/transcription")
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(multipartRequest(file, false))
+                .exchange()
+                .returnResult(TranscriptionResponse.class));
     }
 
     /**
@@ -107,8 +112,13 @@ public abstract class BaseContainerTest extends BaseTest {
      * @return the raw server-sent-event stream
      */
     protected ResponseEntity<String> transcribeStreaming(Resource file) {
-        return testRestTemplate.postForEntity(
-                serverUrl() + "/api/transcription", multipartRequest(file, true), String.class);
+        return toResponseEntity(restTestClient
+                .post()
+                .uri(serverUrl() + "/api/transcription")
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(multipartRequest(file, true))
+                .exchange()
+                .returnResult(String.class));
     }
 
     /**
@@ -119,19 +129,36 @@ public abstract class BaseContainerTest extends BaseTest {
      * @return the raw response of the server
      */
     protected ResponseEntity<String> transcribeRaw(Resource file) {
-        return testRestTemplate.postForEntity(
-                serverUrl() + "/api/transcription", multipartRequest(file, false), String.class);
+        return toResponseEntity(restTestClient
+                .post()
+                .uri(serverUrl() + "/api/transcription")
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(multipartRequest(file, false))
+                .exchange()
+                .returnResult(String.class));
     }
 
-    private static HttpEntity<MultiValueMap<String, Object>> multipartRequest(Resource file, boolean stream) {
+    private static MultiValueMap<String, Object> multipartRequest(Resource file, boolean stream) {
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
         body.add("file", file);
         body.add("model", MODEL);
         if (stream) {
             body.add("stream", "true");
         }
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
-        return new HttpEntity<>(body, headers);
+        return body;
+    }
+
+    /**
+     * Adapts a {@link RestTestClient} result to the {@link ResponseEntity} shape the tests assert
+     * on.
+     *
+     * @param result the result of a request exchange
+     * @param <T> the response body type
+     * @return the response as a {@link ResponseEntity}
+     */
+    private static <T> ResponseEntity<T> toResponseEntity(EntityExchangeResult<T> result) {
+        return ResponseEntity.status(result.getStatus())
+                .headers(result.getResponseHeaders())
+                .body(result.getResponseBody());
     }
 }

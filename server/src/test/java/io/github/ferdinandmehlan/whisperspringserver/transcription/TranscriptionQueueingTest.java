@@ -23,8 +23,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.io.FileSystemResource;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.codec.ServerSentEvent;
@@ -134,8 +132,8 @@ public class TranscriptionQueueingTest extends BaseIntegrationTest {
         assertThat(second.getBody()).isEqualTo(first.getBody());
         assertThat(models.activeId()).isEqualTo(OTHER_MODEL);
 
-        ResponseEntity<ModelListResponse> listed =
-                testRestTemplate.getForEntity("/api/models", ModelListResponse.class);
+        ResponseEntity<ModelListResponse> listed = toResponseEntity(
+                restTestClient.get().uri("/api/models").exchange().returnResult(ModelListResponse.class));
         assertThat(listed.getBody()).isNotNull();
         assertThat(listed.getBody().active()).isEqualTo(OTHER_MODEL);
         assertThat(listed.getBody().inUse()).isFalse();
@@ -161,9 +159,13 @@ public class TranscriptionQueueingTest extends BaseIntegrationTest {
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
         body.add("file", new FileSystemResource(audio));
         body.add("model", model);
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
-        return testRestTemplate.postForEntity("/api/transcription", new HttpEntity<>(body, headers), String.class);
+        return toResponseEntity(restTestClient
+                .post()
+                .uri("/api/transcription")
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(body)
+                .exchange()
+                .returnResult(String.class));
     }
 
     private static String describe(ServerSentEvent<String> event) {
