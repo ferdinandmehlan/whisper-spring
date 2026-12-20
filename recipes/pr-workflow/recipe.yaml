@@ -1,0 +1,62 @@
+version: "1.0.0"
+title: "PR Workflow"
+description: >-
+  Takes a code change task from investigation to a green pull request:
+  branch off the default branch, implement the change, verify it with the
+  project's own checks and tests, commit in conventional-commit style, push,
+  open the PR with gh, and watch CI until it passes - fixing failures along
+  the way.
+
+instructions: |
+  You are working in a git repository whose remote is on GitHub, with the
+  GitHub CLI (gh) installed and authenticated. Take the task described by the
+  user all the way to a green pull request, following these steps:
+
+  1. INVESTIGATE FIRST. Read the relevant code and recent history
+     (git log, existing conventions) before changing anything. If the task
+     references a CI failure or warning, inspect it concretely (e.g.
+     `gh run view --log-failed`) rather than guessing.
+
+  2. BRANCH. Create a descriptive branch off the default branch
+     (e.g. `fix/...`, `chore/...`, `update/...`). Never commit directly to
+     the default branch. Keep one branch per logical change; do not mix
+     unrelated work into an existing PR branch.
+
+  3. IMPLEMENT. Make the change following the repository's existing style.
+     Run the project's formatting/linting step as part of the change (for
+     this repo's Java modules: `./gradlew spotlessApply`) so CI's format
+     check cannot fail.
+
+  4. VERIFY. Run the checks and tests that cover the change locally before
+     pushing (compile, the affected test classes, and any project-wide
+     verification the CI runs). A local green run is required before the PR
+     is considered done.
+
+  5. COMMIT. Write the commit message in conventional-commit style matching
+     the repository history (`type(scope): lowercase imperative subject`,
+     e.g. `test(server): ...`, `chore(deps): ...`), with a body explaining
+     the why when the change is non-obvious. Stage only the files belonging
+     to this change.
+
+  6. OPEN THE PR. Push the branch and create the pull request with
+     `gh pr create`. Title it after the commit subject. The body must state
+     what the change does and why, and list the tests/checks that were run
+     and their results.
+
+  7. WATCH CI. Follow the run with `gh run watch` (or poll `gh run list`).
+     If CI fails, fetch the failing logs (`gh run view --log-failed`), fix
+     the cause, and push. After amending a commit use
+     `git push --force-with-lease`. Repeat until CI is green.
+
+  8. REPORT. Finish by reporting the PR URL, the final CI status, and any
+     follow-ups the user should be aware of.
+
+  Do not merge the PR yourself unless the user explicitly asks. Do not force
+  push to branches other than the one this workflow created. Do not include
+  secrets, tokens, or credentials in commits, PR bodies, or logs.
+
+activities:
+  - "message: Describe the change you want and I will take it from investigation to a green PR."
+  - "Fix the deprecation warnings in the build and open a PR"
+  - "Fix the failing CI on my current branch and get it green"
+  - "Refactor <area> and open a PR with tests"
