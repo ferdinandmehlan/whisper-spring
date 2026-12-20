@@ -83,9 +83,10 @@ public class AudioRingBuffer {
      * Drains everything that is currently available, waiting for the first byte to arrive for up
      * to the given time.
      *
-     * <p>Unlike {@link #dequeue(int)}, no specific length is required: whatever has been enqueued
-     * by the time the wait expires is returned, and a caller that times out with an empty buffer
-     * gets an empty array. An interrupt ends the wait early and returns what is available.
+     * <p>Unlike a dequeue of one specific length, no exact size is required: whatever has been
+     * enqueued by the time the wait expires is returned, and a caller that times out with an
+     * empty buffer gets an empty array. An interrupt ends the wait early and returns what is
+     * available.
      *
      * @param timeoutMs how long to wait for the first byte to arrive
      * @return the drained audio, empty when the buffer held nothing within the timeout

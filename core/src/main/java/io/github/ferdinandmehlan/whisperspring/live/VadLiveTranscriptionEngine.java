@@ -78,7 +78,10 @@ public class VadLiveTranscriptionEngine implements LiveTranscriptionEngine {
 
     private float[] frameRemainder = new float[0];
     private VadSegment active;
-    private long lastPartialAtNanos;
+    /** Anchored to {@link System#nanoTime()} at construction; its origin is arbitrary, so a
+     * default of 0 would make the first partial-interval check meaningless. */
+    private long lastPartialAtNanos = System.nanoTime();
+
     private int[] promptTokens;
     private boolean sweeping;
 
@@ -110,9 +113,12 @@ public class VadLiveTranscriptionEngine implements LiveTranscriptionEngine {
         this.options = options;
         this.vad = vad;
         this.listener = listener;
-        this.ringBuffer = new AudioRingBuffer(DEFAULT_ROLLING_CAP_MS * SAMPLE_RATE * BYTES_PER_SAMPLE / 1000, SAMPLE_RATE, CHANNELS, BYTES_PER_SAMPLE);
-        this.rollingCapSamples =
-                Math.max(DEFAULT_ROLLING_CAP_MS, options.maxUtteranceMs() + 5000) * SAMPLE_RATE / 1000;
+        this.rollingCapSamples = Math.max(DEFAULT_ROLLING_CAP_MS, options.maxUtteranceMs() + 5000) * SAMPLE_RATE / 1000;
+        // The input queue holds the same span as the rolling buffer: whatever the rolling buffer
+        // may keep for a long utterance, the queue can buffer before the consumer drains it, so
+        // the two caps never disagree and enqueue drops stay a backpressure signal only.
+        this.ringBuffer =
+                new AudioRingBuffer(rollingCapSamples * BYTES_PER_SAMPLE, SAMPLE_RATE, CHANNELS, BYTES_PER_SAMPLE);
         this.rolling = new float[rollingCapSamples];
         Thread.ofVirtual().name("live-vad-" + sessionId).start(this::run);
     }
@@ -189,8 +195,11 @@ public class VadLiveTranscriptionEngine implements LiveTranscriptionEngine {
     }
 
     /**
-     * Runs the new samples through the VAD frame by frame, keeping the LSTM state warm across
-     * calls. A partial frame carries over to the next chunk.
+     * Runs the new samples through the VAD frame by frame as a cheap speech trigger: it decides
+     * only whether a re-segmentation pass is worth running, not where the utterances are. The
+     * {@link #reconcile} pass re-runs detection over the whole rolling buffer with a fresh LSTM
+     * state (the native segment call resets it), so nothing here needs to survive into the next
+     * chunk. A partial frame carries over to the next chunk.
      *
      * @param samples the new audio
      * @return whether any frame carried a speech probability at or above the threshold
@@ -260,7 +269,10 @@ public class VadLiveTranscriptionEngine implements LiveTranscriptionEngine {
                     maybePartial();
                 }
             } else {
-                log.warn("session {}: open utterance at {} ms no longer matches any VAD segment", sessionId, active.t0Ms());
+                log.warn(
+                        "session {}: open utterance at {} ms no longer matches any VAD segment",
+                        sessionId,
+                        active.t0Ms());
                 active = null;
             }
             return;

@@ -52,6 +52,8 @@ public class ActiveModelManager implements AutoCloseable {
     private volatile WhisperNative context;
     private volatile String activeId;
     private volatile String holder;
+    /** Set by {@link #close()}; frees a held context only once its lease comes back. */
+    private volatile boolean closing;
 
     /**
      * Creates a manager that shares the given native library across the models it loads. The
@@ -200,8 +202,7 @@ public class ActiveModelManager implements AutoCloseable {
      * @throws ModelLoadException when the model file exists but cannot be loaded
      * @throws InterruptedException when the caller is interrupted while queued
      */
-    public ActiveModel tryAcquire(String modelId, String holder, long timeoutMs)
-            throws InterruptedException {
+    public ActiveModel tryAcquire(String modelId, String holder, long timeoutMs) throws InterruptedException {
         Objects.requireNonNull(modelId, "modelId");
         ModelDescriptor model = requireModel(modelId);
         long startedAt = System.nanoTime();
@@ -264,6 +265,7 @@ public class ActiveModelManager implements AutoCloseable {
         holder = null;
         usageSlot.release();
         log.info("Model {} released, next caller may proceed", lease.id());
+        freeContextIfClosing();
     }
 
     private static long queueWaitMillis(long startedAt) {
@@ -271,15 +273,42 @@ public class ActiveModelManager implements AutoCloseable {
     }
 
     /**
-     * Closes the active model, if any. Called on shutdown; callers that still hold a lease
-     * release it independently, so closing twice is a no-op.
+     * Closes the active model, if any. Called on shutdown.
+     *
+     * <p>Freeing a native context while a lease is mid-inference would be a use-after-free, so
+     * when the model is still held the free is deferred: the context is closed as soon as the
+     * outstanding lease is released. Closing twice is a no-op.
      */
     @Override
     public void close() {
+        closing = true;
+        freeContextIfClosing();
+    }
+
+    /**
+     * Frees the active context when closing was requested and no lease holds the slot. Takes the
+     * slot to make the free exclusive against in-flight activations and releases.
+     */
+    private void freeContextIfClosing() {
+        if (!closing) {
+            return;
+        }
         WhisperNative current = context;
-        context = null;
-        activeId = null;
-        closeQuietly(current);
+        if (current == null) {
+            return;
+        }
+        if (usageSlot.tryAcquire()) {
+            try {
+                log.info("Closing model {}", activeId);
+                context = null;
+                activeId = null;
+                closeQuietly(current);
+            } finally {
+                usageSlot.release();
+            }
+        } else {
+            log.info("Model {} still in use; its context frees when the lease is released", activeId);
+        }
     }
 
     private static void closeQuietly(WhisperNative native_) {

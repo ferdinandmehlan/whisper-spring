@@ -65,18 +65,30 @@ public class LiveTranscriptionEngineFactory {
         if (options.vadEnabled()) {
             Optional<Path> vadModel = findVadModel(models.modelDirectory());
             if (nativeLibrary == null) {
-                log.warn("session {}: VAD requested but no native library is available, using the sliding window engine", sessionId);
+                log.warn(
+                        "session {}: VAD requested but no native library is available, using the sliding window engine",
+                        sessionId);
             } else if (vadModel.isEmpty()) {
-                log.warn("session {}: VAD requested but no {}*.bin model in {}, using the sliding window engine",
-                        sessionId, VAD_MODEL_PREFIX, models.modelDirectory());
+                log.warn(
+                        "session {}: VAD requested but no {}*.bin model in {}, using the sliding window engine",
+                        sessionId,
+                        VAD_MODEL_PREFIX,
+                        models.modelDirectory());
             } else {
                 try {
                     LiveVad vad = new WhisperVadNative(vadModel.get().toString(), vadConfig(options), nativeLibrary);
-                    log.info("session {}: using the VAD engine with {}", sessionId, vadModel.get().getFileName());
-                    return new VadLiveTranscriptionEngine(sessionId, models, modelId, waveService, options, vad, listener);
+                    log.info(
+                            "session {}: using the VAD engine with {}",
+                            sessionId,
+                            vadModel.get().getFileName());
+                    return new VadLiveTranscriptionEngine(
+                            sessionId, models, modelId, waveService, options, vad, listener);
                 } catch (IOException | UncheckedIOException e) {
-                    log.warn("session {}: failed to initialize the VAD model {}, using the sliding window engine",
-                            sessionId, vadModel.get(), e);
+                    log.warn(
+                            "session {}: failed to initialize the VAD model {}, using the sliding window engine",
+                            sessionId,
+                            vadModel.get(),
+                            e);
                 }
             }
         }

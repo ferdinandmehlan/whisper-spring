@@ -39,6 +39,7 @@ class VadLiveTranscriptionEngineTest extends BaseIntegrationTest {
 
     /** The deep silence in the middle of the sample, in session-absolute milliseconds. */
     private static final long GAP_START_MS = 14_800;
+
     private static final long GAP_END_MS = 16_800;
 
     /** The sample's deep silence runs this long, in milliseconds. */
@@ -62,7 +63,8 @@ class VadLiveTranscriptionEngineTest extends BaseIntegrationTest {
     @Test
     void transcribesTheSampleWithoutInferenceDuringTheSilence() throws Exception {
         String vadModelFile = vadModelFile();
-        Assumptions.assumeTrue(vadModelFile != null && Files.exists(Path.of(vadModelFile)), "VAD model fixture not available");
+        Assumptions.assumeTrue(
+                vadModelFile != null && Files.exists(Path.of(vadModelFile)), "VAD model fixture not available");
 
         byte[] pcm = readPcm(Path.of("src/test/resources/audio/sample.wav"));
 
@@ -72,17 +74,17 @@ class VadLiveTranscriptionEngineTest extends BaseIntegrationTest {
         config.maxSpeechDurationS = LiveOptions.DEFAULT_MAX_UTTERANCE_MS / 1000f;
         WhisperVadNative vad = new WhisperVadNative(vadModelFile, config, nativeLibrary);
 
-        LiveOptions options =
-                new LiveOptions(
-                        LiveOptions.DEFAULT_LANGUAGE,
-                        true,
-                        LiveOptions.DEFAULT_SENSITIVITY,
-                        LiveOptions.DEFAULT_MIN_SILENCE_MS,
-                        LiveOptions.DEFAULT_MAX_UTTERANCE_MS,
-                        3000);
+        LiveOptions options = new LiveOptions(
+                LiveOptions.DEFAULT_LANGUAGE,
+                true,
+                LiveOptions.DEFAULT_SENSITIVITY,
+                LiveOptions.DEFAULT_MIN_SILENCE_MS,
+                LiveOptions.DEFAULT_MAX_UTTERANCE_MS,
+                3000);
         RecordingListener listener = new RecordingListener();
 
-        try (VadLiveTranscriptionEngine engine = new VadLiveTranscriptionEngine("test", models, MODEL, waveService, options, vad, listener)) {
+        try (VadLiveTranscriptionEngine engine =
+                new VadLiveTranscriptionEngine("test", models, MODEL, waveService, options, vad, listener)) {
             assertThat(engine.engineType()).isEqualTo("vad");
             assertThat(listener.awaitStarted(30, TimeUnit.SECONDS)).isTrue();
             feed(engine, listener, pcm);
@@ -97,8 +99,9 @@ class VadLiveTranscriptionEngineTest extends BaseIntegrationTest {
 
         // something was transcribed at all, with real content
         assertThat(listener.committed).as("at least one committed line arrived").isNotEmpty();
-        String allText =
-                listener.committed.stream().map(event -> event.transcript().text()).collect(Collectors.joining(" "));
+        String allText = listener.committed.stream()
+                .map(event -> event.transcript().text())
+                .collect(Collectors.joining(" "));
         assertThat(allText.toLowerCase()).contains("whisper");
         // the partial line path was exercised as well
         assertThat(listener.partials).as("at least one partial line arrived").isNotEmpty();
@@ -112,7 +115,8 @@ class VadLiveTranscriptionEngineTest extends BaseIntegrationTest {
             boolean startsBeforeTheGap = t0 < GAP_START_MS + 200;
             boolean endsInsideTheGap = t1 > GAP_START_MS + GAP_LENGTH_MS / 2;
             assertThat(startsBeforeTheGap && endsInsideTheGap)
-                    .as("no final decodes across the silence at %d ms to %d ms (this one spans %d to %d)",
+                    .as(
+                            "no final decodes across the silence at %d ms to %d ms (this one spans %d to %d)",
                             GAP_START_MS, GAP_END_MS, t0, t1)
                     .isFalse();
         }
@@ -121,14 +125,16 @@ class VadLiveTranscriptionEngineTest extends BaseIntegrationTest {
         for (Event event : listener.partials) {
             Long t0 = event.transcript().t0Ms();
             assertThat(t0 != null && t0 < GAP_START_MS + 200 && event.audioTimeMs() > GAP_END_MS + 400)
-                    .as("the utterance before the silence is not re-decoded after %d ms (this partial started at %d ms and arrived at %d ms)",
+                    .as(
+                            "the utterance before the silence is not re-decoded after %d ms (this partial started at %d ms and arrived at %d ms)",
                             GAP_END_MS, t0, event.audioTimeMs())
                     .isFalse();
         }
 
         // the speech after the silence is picked up and committed
-        assertThat(listener.committed.stream().anyMatch(event -> event.transcript().t0Ms() != null
-                && event.transcript().t0Ms() > GAP_END_MS - 200))
+        assertThat(listener.committed.stream()
+                        .anyMatch(event -> event.transcript().t0Ms() != null
+                                && event.transcript().t0Ms() > GAP_END_MS - 200))
                 .as("an utterance starts after the silence and gets committed")
                 .isTrue();
     }
@@ -186,8 +192,7 @@ class VadLiveTranscriptionEngineTest extends BaseIntegrationTest {
         }
 
         @Override
-        public void waitingForModel() {
-        }
+        public void waitingForModel() {}
 
         @Override
         public void started(String engineType) {

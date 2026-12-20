@@ -9,7 +9,6 @@ import io.github.ferdinandmehlan.whisperspring.model.ModelLoadException;
 import io.github.ferdinandmehlan.whisperspring.model.ModelNotFoundException;
 import java.util.Arrays;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -106,7 +105,11 @@ public class SlidingLiveTranscriptionEngine implements LiveTranscriptionEngine {
         this.waveService = waveService;
         this.options = options;
         this.listener = listener;
-        this.ringBuffer = new AudioRingBuffer((WINDOW_MS + STEP_MS + KEEP_MS) * SAMPLE_RATE * BYTES_PER_SAMPLE / 1000, SAMPLE_RATE, CHANNELS, BYTES_PER_SAMPLE);
+        this.ringBuffer = new AudioRingBuffer(
+                (WINDOW_MS + STEP_MS + KEEP_MS) * SAMPLE_RATE * BYTES_PER_SAMPLE / 1000,
+                SAMPLE_RATE,
+                CHANNELS,
+                BYTES_PER_SAMPLE);
         this.rolling = new float[(WINDOW_MS + STEP_MS) * SAMPLE_RATE / 1000];
         this.committedEndSample = Long.MIN_VALUE / 2;
         Thread.ofVirtual().name("live-sliding-" + sessionId).start(this::run);

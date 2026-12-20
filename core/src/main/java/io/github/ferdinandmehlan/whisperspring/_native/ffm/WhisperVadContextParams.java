@@ -30,11 +30,9 @@ public class WhisperVadContextParams {
                     ValueLayout.JAVA_INT.withName("gpu_device"))
             .withName("whisper_vad_context_params");
 
-    private static final VarHandle N_THREADS =
-            LAYOUT.varHandle(MemoryLayout.PathElement.groupElement("n_threads"));
+    private static final VarHandle N_THREADS = LAYOUT.varHandle(MemoryLayout.PathElement.groupElement("n_threads"));
     private static final VarHandle USE_GPU = LAYOUT.varHandle(MemoryLayout.PathElement.groupElement("use_gpu"));
-    private static final VarHandle GPU_DEVICE =
-            LAYOUT.varHandle(MemoryLayout.PathElement.groupElement("gpu_device"));
+    private static final VarHandle GPU_DEVICE = LAYOUT.varHandle(MemoryLayout.PathElement.groupElement("gpu_device"));
 
     /**
      * Allocates a whisper_vad_context_params memory segment.

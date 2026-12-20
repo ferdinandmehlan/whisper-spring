@@ -18,8 +18,10 @@ import java.util.List;
  * High-level wrapper for the standalone whisper.cpp Voice Activity Detection API.
  *
  * <p>Loads a Silero ggml model into its own {@code whisper_vad_context} and runs the VAD graph
- * without any Whisper model. One instance per live session; the Silero LSTM state is kept warm
- * across {@link #detectSpeech} calls for streaming.
+ * without any Whisper model. One instance per live session. Each call is self-contained: the
+ * native API resets the Silero LSTM state at the start of {@link #detectSpeech} and of the
+ * segmentation calls, so streaming callers must feed whole utterance windows rather than rely
+ * on state carried over between calls.
  */
 public class WhisperVadNative implements LiveVad {
 
@@ -48,8 +50,8 @@ public class WhisperVadNative implements LiveVad {
      * Creates a VAD from the given model file with default settings and an explicit native
      * library, which the caller owns.
      *
-     * @param modelPathStr   path to the Silero ggml model file
-     * @param nativeLibrary  the loaded native library to share
+     * @param modelPathStr     path to the Silero ggml model file
+     * @param nativeLibraryPath path of the native library to load and share
      * @throws IOException when the model cannot be loaded
      */
     public WhisperVadNative(String modelPathStr, String nativeLibraryPath) throws IOException {
@@ -72,8 +74,7 @@ public class WhisperVadNative implements LiveVad {
         this(modelPathStr, config, 0, false, 0, NativeLibrary.loadDefault(), true);
     }
 
-    public WhisperVadNative(String modelPathStr, WhisperVadConfig config, String nativeLibraryPath)
-            throws IOException {
+    public WhisperVadNative(String modelPathStr, WhisperVadConfig config, String nativeLibraryPath) throws IOException {
         this(modelPathStr, config, 0, false, 0, NativeLibrary.load(nativeLibraryPath), true);
     }
 
@@ -115,14 +116,14 @@ public class WhisperVadNative implements LiveVad {
         this.nativeLibrary = nativeLibrary;
         this.closeNativeLibrary = closeNativeLibrary;
         this.config = config;
-        this.nThreads = nThreads <= 0 ? Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors())) : nThreads;
+        this.nThreads =
+                nThreads <= 0 ? Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors())) : nThreads;
         this.useGpu = useGpu;
         this.gpuDevice = gpuDevice;
         this.vad = new WhisperVadH(nativeLibrary.lookup());
         try {
             MemorySegment modelPath = arena.allocateFrom(modelPathStr);
-            MemorySegment contextParams =
-                    WhisperVadContextParams.allocate(arena, this.nThreads, useGpu, gpuDevice);
+            MemorySegment contextParams = WhisperVadContextParams.allocate(arena, this.nThreads, useGpu, gpuDevice);
             this.vctx = vad.initFromFileWithParams(modelPath, contextParams);
             if (vctx.equals(MemorySegment.NULL)) {
                 throw new IOException("Failed to load VAD model: " + modelPathStr);

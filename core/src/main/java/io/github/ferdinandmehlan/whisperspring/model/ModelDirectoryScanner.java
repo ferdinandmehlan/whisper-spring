@@ -32,6 +32,7 @@ public class ModelDirectoryScanner {
     private static final Set<String> MODEL_FILE_EXTENSIONS = Set.of("bin", "gguf");
     /** The name prefix of the Silero VAD helper model, which the live engine detects itself. */
     private static final String VAD_MODEL_PREFIX = "ggml-silero-";
+
     private static final Comparator<ModelDescriptor> BY_FILE_NAME =
             Comparator.comparing(descriptor -> descriptor.path().getFileName().toString());
 

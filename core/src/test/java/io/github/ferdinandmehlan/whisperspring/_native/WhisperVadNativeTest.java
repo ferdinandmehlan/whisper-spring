@@ -64,7 +64,8 @@ public class WhisperVadNativeTest extends BaseIntegrationTest {
             }
             // Segments are in time order and do not overlap.
             for (int i = 1; i < segments.size(); i++) {
-                assertThat(segments.get(i).t0Ms()).isGreaterThanOrEqualTo(segments.get(i - 1).t1Ms());
+                assertThat(segments.get(i).t0Ms())
+                        .isGreaterThanOrEqualTo(segments.get(i - 1).t1Ms());
             }
         }
     }

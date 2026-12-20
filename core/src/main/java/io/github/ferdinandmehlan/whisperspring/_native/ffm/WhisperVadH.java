@@ -38,27 +38,18 @@ public final class WhisperVadH {
     }
 
     private void initMethodHandles() {
-        mhDefaultParams =
-                downcallHandle(
-                        "whisper_vad_default_params",
-                        FunctionDescriptor.of(WhisperVadParams.LAYOUT));
+        mhDefaultParams = downcallHandle("whisper_vad_default_params", FunctionDescriptor.of(WhisperVadParams.LAYOUT));
         mhInitFromFileWithParams = downcallHandle(
                 "whisper_vad_init_from_file_with_params",
-                FunctionDescriptor.of(
-                        ValueLayout.ADDRESS, ValueLayout.ADDRESS, WhisperVadContextParams.LAYOUT));
+                FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS, WhisperVadContextParams.LAYOUT));
         mhDetectSpeechNoReset = downcallHandle(
                 "whisper_vad_detect_speech_no_reset",
                 FunctionDescriptor.of(
-                        ValueLayout.JAVA_BOOLEAN,
-                        ValueLayout.ADDRESS,
-                        ValueLayout.ADDRESS,
-                        ValueLayout.JAVA_INT));
-        mhResetState =
-                downcallHandle("whisper_vad_reset_state", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
-        mhNProbs = downcallHandle(
-                "whisper_vad_n_probs", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
-        mhProbs = downcallHandle(
-                "whisper_vad_probs", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+                        ValueLayout.JAVA_BOOLEAN, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+        mhResetState = downcallHandle("whisper_vad_reset_state", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
+        mhNProbs =
+                downcallHandle("whisper_vad_n_probs", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+        mhProbs = downcallHandle("whisper_vad_probs", FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
         mhSegmentsFromSamples = downcallHandle(
                 "whisper_vad_segments_from_samples",
                 FunctionDescriptor.of(
@@ -68,16 +59,14 @@ public final class WhisperVadH {
                         ValueLayout.ADDRESS,
                         ValueLayout.JAVA_INT));
         mhSegmentsNSegments = downcallHandle(
-                "whisper_vad_segments_n_segments",
-                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+                "whisper_vad_segments_n_segments", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
         mhSegmentsGetSegmentT0 = downcallHandle(
                 "whisper_vad_segments_get_segment_t0",
                 FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
         mhSegmentsGetSegmentT1 = downcallHandle(
                 "whisper_vad_segments_get_segment_t1",
                 FunctionDescriptor.of(ValueLayout.JAVA_FLOAT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-        mhFreeSegments =
-                downcallHandle("whisper_vad_free_segments", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
+        mhFreeSegments = downcallHandle("whisper_vad_free_segments", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
         mhFree = downcallHandle("whisper_vad_free", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS));
     }
 
@@ -103,8 +92,7 @@ public final class WhisperVadH {
      * @return the VAD context, or {@link MemorySegment#NULL} on failure
      * @throws Throwable when the downcall fails
      */
-    public MemorySegment initFromFileWithParams(MemorySegment modelPath, MemorySegment contextParams)
-            throws Throwable {
+    public MemorySegment initFromFileWithParams(MemorySegment modelPath, MemorySegment contextParams) throws Throwable {
         return (MemorySegment) mhInitFromFileWithParams.invokeExact(modelPath, contextParams);
     }
 
@@ -118,8 +106,7 @@ public final class WhisperVadH {
      * @return true when detection ran, false on a compute failure
      * @throws Throwable when the downcall fails
      */
-    public boolean detectSpeechNoReset(MemorySegment vctx, MemorySegment samples, int nSamples)
-            throws Throwable {
+    public boolean detectSpeechNoReset(MemorySegment vctx, MemorySegment samples, int nSamples) throws Throwable {
         return (boolean) mhDetectSpeechNoReset.invokeExact(vctx, samples, nSamples);
     }
 
@@ -166,8 +153,7 @@ public final class WhisperVadH {
      * @throws Throwable when the downcall fails
      */
     public MemorySegment segmentsFromSamples(
-            MemorySegment vctx, MemorySegment params, MemorySegment samples, int nSamples)
-            throws Throwable {
+            MemorySegment vctx, MemorySegment params, MemorySegment samples, int nSamples) throws Throwable {
         return (MemorySegment) mhSegmentsFromSamples.invokeExact(vctx, params, samples, nSamples);
     }
 
