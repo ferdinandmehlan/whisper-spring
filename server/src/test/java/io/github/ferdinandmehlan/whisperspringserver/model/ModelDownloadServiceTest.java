@@ -135,9 +135,9 @@ class ModelDownloadServiceTest {
         await(() -> service.inFlight().isEmpty(), "the download never finished");
 
         assertThat(requested.get())
-                .hasToString(
-                        "https://huggingface.co/ggml-org/silero-v5.1.2/resolve/main/ggml-silero-v5.1.2.bin");
-        assertThat(Files.exists(modelDirectory.resolve("ggml-silero-v5.1.2.bin"))).isTrue();
+                .hasToString("https://huggingface.co/ggml-org/silero-v5.1.2/resolve/main/ggml-silero-v5.1.2.bin");
+        assertThat(Files.exists(modelDirectory.resolve("ggml-silero-v5.1.2.bin")))
+                .isTrue();
     }
 
     @Test

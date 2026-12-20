@@ -98,14 +98,14 @@ public class LiveTranscriptionWebSocketHandlerTest extends BaseIntegrationTest {
         int previousT1 = -1;
         for (String message : committed) {
             JsonNode node = JSON.readTree(message);
-            assertThat(node.get("text").asText()).as("committed text in %s", message).isNotBlank();
+            assertThat(node.get("text").asString())
+                    .as("committed text in %s", message)
+                    .isNotBlank();
             int t0 = node.get("t0").asInt();
             int t1 = node.get("t1").asInt();
             assertThat(t0).as("t0 in %s", message).isNotNegative();
             assertThat(t1).as("t1 after t0 in %s", message).isGreaterThan(t0);
-            assertThat(t0)
-                    .as("commits are non-overlapping in %s", message)
-                    .isGreaterThanOrEqualTo(previousT1);
+            assertThat(t0).as("commits are non-overlapping in %s", message).isGreaterThanOrEqualTo(previousT1);
             previousT1 = t1;
         }
 
@@ -121,12 +121,14 @@ public class LiveTranscriptionWebSocketHandlerTest extends BaseIntegrationTest {
         // Hold the model slot from the test itself. The session starts without the lease - it
         // is only needed during an inference - and reports the wait once its first final has
         // to queue up behind the holder.
-        ActiveModel holder = models.acquire(MODEL, "test", () -> { });
+        ActiveModel holder = models.acquire(MODEL, "test", () -> {});
         try {
             BlockingQueue<String> messages = new ArrayBlockingQueue<>(100);
             session = connect(messages, new ArrayBlockingQueue<>(1), "?model=" + MODEL);
             String started = poll(messages, 10);
-            assertThat(typeOf(started)).as("the session starts without holding the model").isEqualTo("started");
+            assertThat(typeOf(started))
+                    .as("the session starts without holding the model")
+                    .isEqualTo("started");
 
             // The sample's first utterance, so one opens and one closes. While the holder
             // keeps the slot, the partials skip their inference without a message, and the
@@ -145,10 +147,10 @@ public class LiveTranscriptionWebSocketHandlerTest extends BaseIntegrationTest {
 
             String committed = poll(messages, 60);
             JsonNode node = JSON.readTree(committed);
-            assertThat(node.get("type").asText())
+            assertThat(node.get("type").asString())
                     .as("the final commits once the model is free")
                     .isEqualTo("committed");
-            assertThat(node.get("text").asText()).isNotBlank();
+            assertThat(node.get("text").asString()).isNotBlank();
             // The sample starts at speech, so the first utterance's t0 is 0.
             assertThat(node.get("t0").asInt()).isNotNegative();
             assertThat(node.get("t1").asInt()).isGreaterThan(node.get("t0").asInt());
@@ -179,8 +181,12 @@ public class LiveTranscriptionWebSocketHandlerTest extends BaseIntegrationTest {
         List<String> all = collect(messages);
         all.add(0, started);
         assertThat(byType(all, "error")).as("the session did not fail").isEmpty();
-        assertThat(byType(all, "committed")).as("the sliding engine commits agreed text").isNotEmpty();
-        assertThat(byType(all, "partial")).as("the sliding engine streams the window remainder").isNotEmpty();
+        assertThat(byType(all, "committed"))
+                .as("the sliding engine commits agreed text")
+                .isNotEmpty();
+        assertThat(byType(all, "partial"))
+                .as("the sliding engine streams the window remainder")
+                .isNotEmpty();
 
         // The sliding engine's partials depend on wall-clock timing, so no validation file.
         CloseStatus status = closes.poll(5, TimeUnit.SECONDS);
@@ -290,7 +296,7 @@ public class LiveTranscriptionWebSocketHandlerTest extends BaseIntegrationTest {
     private static String typeOf(String message) {
         JsonNode type = JSON.readTree(message).get("type");
         assertThat(type).as("a JSON envelope with a type field: %s", message).isNotNull();
-        return type.asText();
+        return type.asString();
     }
 
     /**
@@ -298,8 +304,10 @@ public class LiveTranscriptionWebSocketHandlerTest extends BaseIntegrationTest {
      */
     private static String engineOf(String started) {
         JsonNode engine = JSON.readTree(started).get("engine");
-        assertThat(engine).as("a started envelope with an engine field: %s", started).isNotNull();
-        return engine.asText();
+        assertThat(engine)
+                .as("a started envelope with an engine field: %s", started)
+                .isNotNull();
+        return engine.asString();
     }
 
     /**

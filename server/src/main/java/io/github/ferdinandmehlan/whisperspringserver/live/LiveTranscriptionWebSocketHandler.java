@@ -10,6 +10,7 @@ import io.github.ferdinandmehlan.whisperspring.live.LiveTranscriptionEngineFacto
 import io.github.ferdinandmehlan.whisperspring.model.ActiveModelManager;
 import io.github.ferdinandmehlan.whisperspring.model.ModelNotFoundException;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -17,13 +18,13 @@ import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.socket.BinaryMessage;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.BinaryWebSocketHandler;
 import org.springframework.web.util.UriComponentsBuilder;
-import org.springframework.util.MultiValueMap;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -113,8 +114,11 @@ public class LiveTranscriptionWebSocketHandler extends BinaryWebSocketHandler {
         LiveTranscriptionEngine engine =
                 engineFactory.create(webSocketSession.getId(), manager, modelId, waveService, options, listener);
         activeEngines.put(webSocketSession.getId(), engine);
-        log.info("Live transcription session started: {} with model {} ({})",
-                webSocketSession.getId(), modelId, engine.engineType());
+        log.info(
+                "Live transcription session started: {} with model {} ({})",
+                webSocketSession.getId(),
+                modelId,
+                engine.engineType());
     }
 
     @Override
@@ -139,7 +143,7 @@ public class LiveTranscriptionWebSocketHandler extends BinaryWebSocketHandler {
         } catch (RuntimeException e) {
             return; // The wire protocol is JSON; anything unparseable is ignored.
         }
-        if (node == null || !"stop".equals(node.path("type").asText())) {
+        if (node == null || !"stop".equals(node.path("type").asString())) {
             return;
         }
         // The engine stops, sweeps the tail and reports completion; the listener closes the
@@ -212,9 +216,8 @@ public class LiveTranscriptionWebSocketHandler extends BinaryWebSocketHandler {
         if (session.getUri() == null) {
             return Map.of();
         }
-        MultiValueMap<String, String> raw = UriComponentsBuilder.fromUri(session.getUri())
-                .build()
-                .getQueryParams();
+        MultiValueMap<String, String> raw =
+                UriComponentsBuilder.fromUri(session.getUri()).build().getQueryParams();
         Map<String, String> params = new HashMap<>();
         raw.forEach((key, values) -> {
             if (values != null && !values.isEmpty()) {
@@ -232,11 +235,23 @@ public class LiveTranscriptionWebSocketHandler extends BinaryWebSocketHandler {
         session.close(new CloseStatus(code, trim(reason)));
     }
 
+    /**
+     * The WebSocket close reason is limited to {@link #CLOSE_REASON_MAX_LENGTH} <em>bytes</em>
+     * of UTF-8, not characters; cut at a byte boundary that never splits a multi-byte character.
+     */
     private static String trim(String reason) {
         if (reason == null) {
             return null;
         }
-        return reason.length() <= CLOSE_REASON_MAX_LENGTH ? reason : reason.substring(0, CLOSE_REASON_MAX_LENGTH);
+        byte[] utf8 = reason.getBytes(StandardCharsets.UTF_8);
+        if (utf8.length <= CLOSE_REASON_MAX_LENGTH) {
+            return reason;
+        }
+        int end = CLOSE_REASON_MAX_LENGTH;
+        while (end > 0 && (utf8[end] & 0xC0) == 0x80) {
+            end--; // inside a multi-byte sequence; back up to its lead byte boundary
+        }
+        return new String(utf8, 0, end, StandardCharsets.UTF_8);
     }
 
     /**

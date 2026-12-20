@@ -302,11 +302,8 @@ public class ModelDownloadService {
      * @return the location to download from
      */
     private URI sourceFor(String id) {
-        KnownGgmlModels known =
-                KnownGgmlModels.find(id).orElseThrow(() -> new ModelNotFoundException(id));
-        return known.url() != null
-                ? URI.create(known.url())
-                : URI.create(properties.getBaseUrl() + "/" + id + ".bin");
+        KnownGgmlModels known = KnownGgmlModels.find(id).orElseThrow(() -> new ModelNotFoundException(id));
+        return known.url() != null ? URI.create(known.url()) : URI.create(properties.getBaseUrl() + "/" + id + ".bin");
     }
 
     private void addBytesDone(int read) {
