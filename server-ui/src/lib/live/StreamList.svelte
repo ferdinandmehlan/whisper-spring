@@ -32,6 +32,15 @@
     </div>
   {/if}
 
+  {#each live.committed as line, index (index)}
+    <p class="line">
+      {#if line.t0 !== null}
+        <span class="t app-mono">{formatLineTime(line.t0)}</span>
+      {/if}
+      {line.text}
+    </p>
+  {/each}
+
   {#if live.partial}
     <p class="line partial">
       {#if live.partial.t0 !== null}
@@ -41,15 +50,6 @@
       {#if live.isRecording}<span class="caret"></span>{/if}
     </p>
   {/if}
-
-  {#each live.committed as line, index (index)}
-    <p class="line">
-      {#if line.t0 !== null}
-        <span class="t app-mono">{formatLineTime(line.t0)}</span>
-      {/if}
-      {line.text}
-    </p>
-  {/each}
 
   {#if live.isRecording && !live.partial}
     <span class="caret"></span>
