@@ -3,10 +3,39 @@
   import IconButton from '#/lib/components/IconButton.svelte';
   import Button from '#/lib/components/Button.svelte';
   import { live } from '#/lib/live/live.svelte.js';
+
+  const hasLines = $derived(live.partial !== null || live.committed.length > 0);
+
+  let scroller: HTMLDivElement;
+  /* True while the user is at (or within a few pixels of) the bottom, so new
+     lines follow along; scrolling up to read older lines detaches the view. */
+  let pinnedToBottom = $state(true);
+
+  function onScroll() {
+    if (!scroller) return;
+    pinnedToBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 24;
+  }
+
+  /* The transcript grows as fast as the mouth: whenever a line commits or the
+     partial refreshes, anchor the newest line to the bottom — but only when
+     the reader has not scrolled up to look at older lines. */
+  $effect(() => {
+    if (pinnedToBottom && (live.partial || live.committed.length > 0)) {
+      scroller.scrollTop = scroller.scrollHeight;
+    }
+  });
+
+  /** 4200 -> 00:04.2, 95300 -> 01:35.3 */
+  function formatLineTime(ms: number): string {
+    const totalSeconds = ms / 1000;
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds - minutes * 60;
+    return `${String(minutes).padStart(2, '0')}:${seconds < 10 ? '0' : ''}${seconds.toFixed(1)}`;
+  }
 </script>
 
 <div class="stream">
-  {#if live.messages.length}
+  {#if hasLines}
     <div class="head">
       <span class="app-sub">transcript</span>
       <div class="actions">
@@ -22,18 +51,47 @@
     </div>
   {/if}
 
-  {#each live.messages as message, index (index)}
-    <p class="line">{message}</p>
-  {/each}
+  <div class="lines app-scroll" bind:this={scroller} onscroll={onScroll}>
+    {#each live.committed as line, index (index)}
+      <p class="line">
+        {#if line.t0 !== null}
+          <span class="t app-mono">{formatLineTime(line.t0)}</span>
+        {/if}
+        {line.text}
+      </p>
+    {/each}
 
-  {#if live.isRecording}
-    <span class="caret"></span>
-  {/if}
+    {#if live.partial}
+      <p class="line partial">
+        {#if live.partial.t0 !== null}
+          <span class="t app-mono">{formatLineTime(live.partial.t0)}</span>
+        {/if}
+        {live.partial.text}
+        {#if live.isRecording}<span class="caret"></span>{/if}
+      </p>
+    {/if}
+
+    {#if live.isRecording && !live.partial}
+      <span class="caret"></span>
+    {/if}
+  </div>
 </div>
 
 <style>
   .stream {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
     padding-top: 16px;
+  }
+
+  /* The only scroll box on the live stage: the meta bar, wave and transport
+     stay fixed above it, and the padding keeps the newest line off the floor. */
+  .lines {
+    flex: 1;
+    min-height: 0;
+    padding-bottom: 24px;
   }
 
   .head {
@@ -79,6 +137,19 @@
 
   .line:last-of-type {
     color: var(--app-text);
+  }
+
+  /* The open utterance: it is still being re-decoded, so it reads faint until it commits. */
+  .line.partial {
+    color: var(--app-text-3);
+  }
+
+  .t {
+    margin-right: 10px;
+    font-size: var(--app-fs-sm);
+    font-weight: 400;
+    color: var(--app-text-3);
+    font-variant-numeric: tabular-nums;
   }
 
   .caret {

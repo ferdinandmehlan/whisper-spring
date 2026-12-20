@@ -19,7 +19,7 @@
     {/if}
   </button>
 
-  {#if live.phase === 'idle' && !live.messages.length}
+  {#if live.phase === 'idle' && live.partial === null && live.committed.length === 0}
     <p class="title">Nothing captured yet</p>
     <p class="hint">Press record and speak. Audio is streamed as 16 kHz mono PCM to the socket.</p>
   {/if}

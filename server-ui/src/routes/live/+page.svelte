@@ -24,8 +24,8 @@
       <div class="waiting" role="status">
         <Icon name="clock" size={15} />
         <p>
-          Waiting for the model — another client holds it. Your session starts as soon as it is your
-          turn.
+          Waiting for the model — another client holds it. The open utterance finalizes as soon as
+          it is your turn.
         </p>
       </div>
     {/if}
@@ -47,7 +47,8 @@
 <style>
   .stage {
     display: flex;
-    min-height: 100%;
+    height: 100%;
+    overflow: hidden;
     flex-direction: column;
   }
 

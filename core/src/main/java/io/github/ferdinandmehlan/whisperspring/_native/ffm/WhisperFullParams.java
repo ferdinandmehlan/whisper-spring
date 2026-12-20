@@ -152,6 +152,8 @@ public class WhisperFullParams {
     private static final VarHandle PATIENCE = LAYOUT.varHandle(
             MemoryLayout.PathElement.groupElement("beam_search"), MemoryLayout.PathElement.groupElement("patience"));
     private static final VarHandle VAD = LAYOUT.varHandle(MemoryLayout.PathElement.groupElement("vad"));
+    private static final VarHandle VAD_MODEL_PATH =
+            LAYOUT.varHandle(MemoryLayout.PathElement.groupElement("vad_model_path"));
     private static final VarHandle NEW_SEGMENT_CALLBACK =
             LAYOUT.varHandle(MemoryLayout.PathElement.groupElement("new_segment_callback"));
     private static final VarHandle PROGRESS_CALLBACK =
@@ -229,6 +231,10 @@ public class WhisperFullParams {
         BEAM_SIZE.set(segment, 0L, config.beamSize);
         PATIENCE.set(segment, 0L, config.patience);
         VAD.set(segment, 0L, config.vad);
+
+        if (config.vad && config.vadModelPath != null) {
+            VAD_MODEL_PATH.set(segment, 0L, arena.allocateFrom(config.vadModelPath));
+        }
 
         if (config.vadConfig != null) {
             MemorySegment vadParamsSeg = WhisperVadParams.allocate(arena, config.vadConfig);

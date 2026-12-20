@@ -1,9 +1,12 @@
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { LivePage } from './pages/live.page';
 import { holdModel, releaseModel } from './support/model-lease';
 
 /** The model the compose stack mounts at /app/models. */
 const MODEL = 'ggml-tiny';
+const AUDIO = fileURLToPath(new URL('./fixtures/sample.m4a', import.meta.url));
 
 test('a live session defaults to an available model', async ({ page }) => {
   const app = new LivePage(page);
@@ -12,18 +15,159 @@ test('a live session defaults to an available model', async ({ page }) => {
   await expect(app.model).not.toHaveValue('', { timeout: 15_000 });
 });
 
-test('a live session queues behind whoever holds the model', async ({ page }) => {
-  test.setTimeout(180_000);
+test('a live session starts without holding the model', async ({ page }) => {
+  test.setTimeout(120_000);
   const app = new LivePage(page);
   await app.open();
   await app.model.selectOption(MODEL);
 
-  await holdModel(page, MODEL);
+  // A batch transcription keeps the slot for the whole inference. A
+  // protocol-v1 session would have queued behind it on connect; protocol v2
+  // leases per inference, so the session starts without the model - and the
+  // fake microphone stays silent, so no utterance ever has to queue up.
+  await holdModel(page, MODEL, await readFile(AUDIO));
   await app.startRecording.click();
 
-  await expect(app.waiting).toBeVisible({ timeout: 30_000 });
+  await expect(app.engine).toHaveText('vad', { timeout: 30_000 });
+  await expect(app.waiting).toHaveCount(0);
 
   await releaseModel(page);
+});
 
-  await expect(app.waiting).toBeHidden({ timeout: 60_000 });
+test('waiting clears as soon as transcript frames arrive', async ({ page }) => {
+  // The server sends `started` once at session start, before any model
+  // acquisition, so a queued final can arrive long after it. The client must
+  // clear the waiting banner on the first transcript frame, not on `started`.
+  // A stubbed socket lets the test drive the exact envelope sequence.
+  test.setTimeout(60_000);
+  await page.addInitScript(() => {
+    interface StubSocket {
+      onopen: ((event: Event) => void) | null;
+      onmessage: ((event: MessageEvent) => void) | null;
+      onerror: ((event: Event) => void) | null;
+      onclose: ((event: CloseEvent) => void) | null;
+      sent: string[];
+      receive(data: string): void;
+    }
+    const sockets: StubSocket[] = [];
+    // Emissions can arrive while start() is still awaiting getUserMedia or
+    // before the app has attached its handlers, so they queue here and are
+    // delivered as soon as a socket exists and has a message handler.
+    const pending: string[] = [];
+
+    class StubWebSocket {
+      static readonly OPEN = 1;
+      readyState = StubWebSocket.OPEN;
+      onopen: ((event: Event) => void) | null = null;
+      onerror: ((event: Event) => void) | null = null;
+      onclose: ((event: CloseEvent) => void) | null = null;
+      sent: string[] = [];
+      #handler: ((event: MessageEvent) => void) | null = null;
+      #queued: string[] = [];
+
+      constructor() {
+        sockets.push(this);
+        // Deliver whatever was emitted before this socket existed.
+        while (pending.length > 0) {
+          this.receive(pending.shift() as string);
+        }
+        setTimeout(() => this.onopen?.(new Event('open')), 0);
+      }
+
+      get onmessage() {
+        return this.#handler;
+      }
+
+      set onmessage(handler) {
+        this.#handler = handler;
+        while (this.#queued.length > 0 && handler) {
+          handler(new MessageEvent('message', { data: this.#queued.shift() }));
+        }
+      }
+
+      receive(data: string) {
+        if (this.#handler) {
+          this.#handler(new MessageEvent('message', { data }));
+        } else {
+          this.#queued.push(data);
+        }
+      }
+
+      send(data: unknown) {
+        this.sent.push(String(data));
+      }
+
+      close() {
+        this.readyState = 3;
+        this.onclose?.(new CloseEvent('close'));
+      }
+    }
+
+    const w = window as unknown as {
+      emitControl: (control: Record<string, unknown>) => void;
+      WebSocket: unknown;
+    };
+    w.emitControl = (control) => {
+      const last = sockets[sockets.length - 1];
+      if (last) {
+        last.receive(JSON.stringify(control));
+      } else {
+        pending.push(JSON.stringify(control));
+      }
+    };
+    w.WebSocket = StubWebSocket;
+  });
+
+  const app = new LivePage(page);
+  await app.open();
+  await app.model.selectOption(MODEL);
+  await app.startRecording.click();
+
+  const emit = (control: Record<string, unknown>) =>
+    page.evaluate((c) => {
+      (
+        window as unknown as { emitControl: (control: Record<string, unknown>) => void }
+      ).emitControl(c);
+    }, control);
+
+  // The session goes live, then queues behind the current holder of the model.
+  await emit({ type: 'started', engine: 'vad' });
+  await expect(app.engine).toHaveText('vad', { timeout: 15_000 });
+  await emit({ type: 'waiting' });
+  await expect(app.waiting).toBeVisible();
+
+  // The first partial proves the model is no longer queued: the banner clears.
+  await emit({ type: 'partial', text: 'and so the spring', t0: 1000 });
+  await expect(app.waiting).toHaveCount(0);
+  await expect(app.transcript).toContainText('and so the spring');
+
+  // And again for a committed frame, including the wait in between.
+  await emit({ type: 'waiting' });
+  await expect(app.waiting).toBeVisible();
+  await emit({ type: 'committed', text: 'and so the spring.', t0: 1000, t1: 2400 });
+  await expect(app.waiting).toHaveCount(0);
+  await expect(app.transcript).toContainText('and so the spring.');
+
+  // The client asks the stub for the final sweep and settles back to idle.
+  await app.stopRecording.click();
+  await expect(app.statusLeft()).toHaveText('idle · /api/live', { timeout: 15_000 });
+  await expect(app.error).toHaveCount(0);
+});
+
+test('stopping a live session ends it cleanly', async ({ page }) => {
+  test.setTimeout(120_000);
+  const app = new LivePage(page);
+  await app.open();
+  await app.model.selectOption(MODEL);
+
+  await app.startRecording.click();
+  await expect(app.engine).toHaveText('vad', { timeout: 30_000 });
+
+  // Stop asks the engine for its final sweep; the server answers by closing
+  // the socket, and the page settles back to idle without an error.
+  await app.stopRecording.click();
+
+  await expect(app.statusLeft()).toHaveText('idle · /api/live', { timeout: 30_000 });
+  await expect(app.engine).toHaveCount(0);
+  await expect(app.error).toHaveCount(0);
 });

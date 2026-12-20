@@ -1,39 +1,55 @@
 package io.github.ferdinandmehlan.whisperspringserver.live;
 
 import io.github.ferdinandmehlan.whisperspring.WaveService;
-import io.github.ferdinandmehlan.whisperspring._native.bean.WhisperTranscription;
-import io.github.ferdinandmehlan.whisperspring._native.bean.WhisperTranscriptionOptions;
-import io.github.ferdinandmehlan.whisperspring.live.LiveTranscriptionListener;
-import io.github.ferdinandmehlan.whisperspring.live.LiveTranscriptionSession;
+import io.github.ferdinandmehlan.whisperspring._native.loader.NativeLibrary;
+import io.github.ferdinandmehlan.whisperspring.live.LiveOptions;
+import io.github.ferdinandmehlan.whisperspring.live.LiveTranscript;
+import io.github.ferdinandmehlan.whisperspring.live.LiveTranscriptListener;
+import io.github.ferdinandmehlan.whisperspring.live.LiveTranscriptionEngine;
+import io.github.ferdinandmehlan.whisperspring.live.LiveTranscriptionEngineFactory;
 import io.github.ferdinandmehlan.whisperspring.model.ActiveModelManager;
 import io.github.ferdinandmehlan.whisperspring.model.ModelNotFoundException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.socket.BinaryMessage;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.BinaryWebSocketHandler;
 import org.springframework.web.util.UriComponentsBuilder;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
  * WebSocket handler for live audio transcription.
- * Manages WebSocket sessions, forwarding incoming binary audio data to
- * {@link LiveTranscriptionSession} instances for processing.
  *
  * <p>A session names its model with the {@code model} query parameter, and it is required: a
  * connection without one, with a model that is not in the catalog, or made while the server runs
  * without a model location at all is closed during the handshake instead of recording live audio
- * that could never be transcribed. While the model is
- * in use elsewhere the session queues up and receives a {@code waiting} control message; once it
- * holds the model, a {@code started} control message arrives, followed by the transcribed
- * segments as plain text. Audio buffered during the wait is transcribed first, so nothing is
- * lost.
+ * that could never be transcribed. The remaining query parameters tune the session through
+ * {@link LiveOptions}: language, VAD on or off, sensitivity, silence and timing.
+ *
+ * <p>The engine picks Voice Activity Detection when a Silero model is available, otherwise the
+ * sliding window fallback, and reports which in the {@code started} message. While the session
+ * queues up behind the current user of the model it receives a {@code waiting} message; partial
+ * lines are replaced by the next one, committed lines are final. The wire protocol speaks JSON
+ * envelopes with a {@code type} field: {@code waiting}, {@code started}, {@code partial},
+ * {@code committed} and {@code error}.
+ *
+ * <p>Audio flows while the connection is open. To end the session cleanly the client sends
+ * {@code {"type":"stop"}}, after which the engine commits the still-open utterance in a final
+ * sweep and the server closes the connection once the last line has been delivered. A client
+ * that simply drops the connection loses that final line - the sweep result has no transport
+ * left to reach it.
  */
 public class LiveTranscriptionWebSocketHandler extends BinaryWebSocketHandler {
 
@@ -53,19 +69,26 @@ public class LiveTranscriptionWebSocketHandler extends BinaryWebSocketHandler {
 
     private final ObjectProvider<ActiveModelManager> models;
     private final WaveService waveService;
-    private final ConcurrentHashMap<String, LiveTranscriptionSession> activeSessions = new ConcurrentHashMap<>();
+    private final LiveTranscriptionEngineFactory engineFactory;
+    private final ConcurrentHashMap<String, LiveTranscriptionEngine> activeEngines = new ConcurrentHashMap<>();
 
     /**
      * Creates a new LiveTranscriptionWebSocketHandler.
      *
-     * @param models      the manager that owns the models, absent when the server runs without a
-     *                    model location, in which case every connection is closed like one that
-     *                    names an unknown model
-     * @param waveService the service that decodes audio to samples
+     * @param models        the manager that owns the models, absent when the server runs without a
+     *                      model location, in which case every connection is closed like one that
+     *                      names an unknown model
+     * @param waveService   the service that decodes audio to samples
+     * @param nativeLibrary the shared native library for per-session VAD contexts, absent when the
+     *                      server runs without one, in which case only the sliding engine is used
      */
-    public LiveTranscriptionWebSocketHandler(ObjectProvider<ActiveModelManager> models, WaveService waveService) {
+    public LiveTranscriptionWebSocketHandler(
+            ObjectProvider<ActiveModelManager> models,
+            WaveService waveService,
+            ObjectProvider<NativeLibrary> nativeLibrary) {
         this.models = models;
         this.waveService = waveService;
+        this.engineFactory = new LiveTranscriptionEngineFactory(nativeLibrary.getIfAvailable());
     }
 
     @Override
@@ -86,30 +109,52 @@ public class LiveTranscriptionWebSocketHandler extends BinaryWebSocketHandler {
             return;
         }
 
-        WhisperTranscriptionOptions options = new WhisperTranscriptionOptions();
-        LiveTranscriptionSession session = new LiveTranscriptionSession(
+        LiveOptions options = liveOptions(webSocketSession);
+        LiveListener listener = new LiveListener(webSocketSession, this::removeEngine);
+        LiveTranscriptionEngine engine =
+                engineFactory.create(webSocketSession.getId(), manager, modelId, waveService, options, listener);
+        activeEngines.put(webSocketSession.getId(), engine);
+        log.info(
+                "Live transcription session started: {} with model {} ({})",
                 webSocketSession.getId(),
-                manager,
                 modelId,
-                waveService,
-                options,
-                new LiveListener(webSocketSession, modelId, this::removeSession));
-        activeSessions.put(webSocketSession.getId(), session);
-        log.info("Live transcription session started: {} with model {}", webSocketSession.getId(), modelId);
+                engine.engineType());
     }
 
     @Override
     protected void handleBinaryMessage(WebSocketSession webSocketSession, BinaryMessage message) {
-        LiveTranscriptionSession session = activeSessions.get(webSocketSession.getId());
-        if (session == null) {
+        LiveTranscriptionEngine engine = activeEngines.get(webSocketSession.getId());
+        if (engine == null) {
             return;
         }
-        session.appendAudio(message.getPayload().array());
+        // The payload's backing array may be larger than the message itself, so copy exactly the
+        // bytes this frame carries.
+        ByteBuffer payload = message.getPayload();
+        byte[] pcm = new byte[payload.remaining()];
+        payload.duplicate().get(pcm);
+        engine.appendAudio(pcm);
+    }
+
+    @Override
+    public void handleTextMessage(WebSocketSession webSocketSession, TextMessage message) {
+        JsonNode node;
+        try {
+            node = JSON.readTree(message.getPayload());
+        } catch (RuntimeException e) {
+            return; // The wire protocol is JSON; anything unparseable is ignored.
+        }
+        if (node == null || !"stop".equals(node.path("type").asString())) {
+            return;
+        }
+        // The engine stops, sweeps the tail and reports completion; the listener closes the
+        // connection afterwards. removeEngine is idempotent - a later close of the same
+        // session is a no-op.
+        removeEngine(webSocketSession.getId());
     }
 
     @Override
     public void afterConnectionClosed(WebSocketSession webSocketSession, CloseStatus status) {
-        removeSession(webSocketSession.getId());
+        removeEngine(webSocketSession.getId());
         log.info("Live transcription session closed: {}. Close status: {}", webSocketSession.getId(), status);
     }
 
@@ -118,10 +163,14 @@ public class LiveTranscriptionWebSocketHandler extends BinaryWebSocketHandler {
         log.error("Transport error on session {}", webSocketSession.getId(), exception);
     }
 
-    private void removeSession(String sessionId) {
-        LiveTranscriptionSession session = activeSessions.remove(sessionId);
-        if (session != null) {
-            session.close();
+    private void removeEngine(String sessionId) {
+        LiveTranscriptionEngine engine = activeEngines.remove(sessionId);
+        if (engine != null) {
+            try {
+                engine.close();
+            } catch (Exception e) {
+                log.warn("Failed to close the live engine for session {}", sessionId, e);
+            }
         }
     }
 
@@ -143,18 +192,39 @@ public class LiveTranscriptionWebSocketHandler extends BinaryWebSocketHandler {
      * @return the trimmed model id, or {@code null} when the parameter is missing or blank
      */
     private static String requestedModel(WebSocketSession session) {
-        if (session.getUri() == null) {
-            return null;
-        }
-        String raw = UriComponentsBuilder.fromUri(session.getUri())
-                .build()
-                .getQueryParams()
-                .getFirst("model");
+        Map<String, String> params = queryParams(session);
+        String raw = params.get("model");
         if (raw == null) {
             return null;
         }
         String trimmed = raw.trim();
         return trimmed.isBlank() ? null : trimmed;
+    }
+
+    /**
+     * Binds the session options from the query parameters of the handshake URI.
+     */
+    private static LiveOptions liveOptions(WebSocketSession session) {
+        return LiveOptions.fromQueryParams(queryParams(session));
+    }
+
+    /**
+     * The query parameters of the handshake URI as a single-value map, empty when the URI is not
+     * known.
+     */
+    private static Map<String, String> queryParams(WebSocketSession session) {
+        if (session.getUri() == null) {
+            return Map.of();
+        }
+        MultiValueMap<String, String> raw =
+                UriComponentsBuilder.fromUri(session.getUri()).build().getQueryParams();
+        Map<String, String> params = new HashMap<>();
+        raw.forEach((key, values) -> {
+            if (values != null && !values.isEmpty()) {
+                params.put(key, values.get(0));
+            }
+        });
+        return params;
     }
 
     private static void close(WebSocketSession session, CloseStatus status) throws Exception {
@@ -165,17 +235,81 @@ public class LiveTranscriptionWebSocketHandler extends BinaryWebSocketHandler {
         session.close(new CloseStatus(code, trim(reason)));
     }
 
+    /**
+     * The WebSocket close reason is limited to {@link #CLOSE_REASON_MAX_LENGTH} <em>bytes</em>
+     * of UTF-8, not characters; cut at a byte boundary that never splits a multi-byte character.
+     */
     private static String trim(String reason) {
         if (reason == null) {
             return null;
         }
-        return reason.length() <= CLOSE_REASON_MAX_LENGTH ? reason : reason.substring(0, CLOSE_REASON_MAX_LENGTH);
+        byte[] utf8 = reason.getBytes(StandardCharsets.UTF_8);
+        if (utf8.length <= CLOSE_REASON_MAX_LENGTH) {
+            return reason;
+        }
+        int end = CLOSE_REASON_MAX_LENGTH;
+        while (end > 0 && (utf8[end] & 0xC0) == 0x80) {
+            end--; // inside a multi-byte sequence; back up to its lead byte boundary
+        }
+        return new String(utf8, 0, end, StandardCharsets.UTF_8);
     }
 
-    private static String controlMessage(String type, String model, String message) {
+    /**
+     * {@code {"type":"waiting"}} - the session queues behind the current user of the model.
+     */
+    private static String waitingMessage() {
         ObjectNode node = JSON.createObjectNode();
-        node.put("type", type);
-        node.put("model", model);
+        node.put("type", "waiting");
+        return node.toString();
+    }
+
+    /**
+     * {@code {"type":"started","engine":"vad"}} - the session is live and reports its engine.
+     */
+    private static String startedMessage(String engine) {
+        ObjectNode node = JSON.createObjectNode();
+        node.put("type", "started");
+        node.put("engine", engine);
+        return node.toString();
+    }
+
+    /**
+     * {@code {"type":"partial","text":"...","t0":123}} - the open utterance so far; the client
+     * replaces its last partial with this one.
+     */
+    private static String partialMessage(LiveTranscript transcript) {
+        ObjectNode node = JSON.createObjectNode();
+        node.put("type", "partial");
+        node.put("text", transcript.text());
+        if (transcript.t0Ms() != null) {
+            node.put("t0", transcript.t0Ms());
+        }
+        return node.toString();
+    }
+
+    /**
+     * {@code {"type":"committed","text":"...","t0":123,"t1":456}} - a final line that is appended
+     * and never changes.
+     */
+    private static String committedMessage(LiveTranscript transcript) {
+        ObjectNode node = JSON.createObjectNode();
+        node.put("type", "committed");
+        node.put("text", transcript.text());
+        if (transcript.t0Ms() != null) {
+            node.put("t0", transcript.t0Ms());
+        }
+        if (transcript.t1Ms() != null) {
+            node.put("t1", transcript.t1Ms());
+        }
+        return node.toString();
+    }
+
+    /**
+     * {@code {"type":"error","message":"..."}} - the session ended with a failure.
+     */
+    private static String errorMessage(String message) {
+        ObjectNode node = JSON.createObjectNode();
+        node.put("type", "error");
         if (message != null) {
             node.put("message", message);
         }
@@ -183,44 +317,56 @@ public class LiveTranscriptionWebSocketHandler extends BinaryWebSocketHandler {
     }
 
     /**
-     * Callbacks of one live session, mapped to messages on and cleanup of the WebSocket. Every
-     * callback runs on the consumer thread of the session, so sends never race each other.
+     * Callbacks of one live session, mapped to protocol v2 messages on and cleanup of the
+     * WebSocket. Every callback runs on the engine's consumer thread, so sends never race each
+     * other.
      */
-    private static final class LiveListener implements LiveTranscriptionListener {
+    private static final class LiveListener implements LiveTranscriptListener {
 
         private final WebSocketSession session;
-        private final String modelId;
         private final Consumer<String> remover;
 
-        LiveListener(WebSocketSession session, String modelId, Consumer<String> remover) {
+        LiveListener(WebSocketSession session, Consumer<String> remover) {
             this.session = session;
-            this.modelId = modelId;
             this.remover = remover;
         }
 
         @Override
         public void waitingForModel() {
-            send(controlMessage("waiting", modelId, null));
+            send(waitingMessage());
         }
 
         @Override
-        public void started() {
-            send(controlMessage("started", modelId, null));
+        public void started(String engineType) {
+            send(startedMessage(engineType));
         }
 
         @Override
-        public void transcribed(WhisperTranscription result) {
-            String text = result.getOutput();
-            if (!text.isBlank()) {
-                send(text);
-            }
+        public void partial(LiveTranscript transcript) {
+            send(partialMessage(transcript));
+        }
+
+        @Override
+        public void committed(LiveTranscript transcript) {
+            send(committedMessage(transcript));
         }
 
         @Override
         public void failed(Throwable cause) {
             log.error("Live transcription session {} failed", session.getId(), cause);
-            send(controlMessage("error", modelId, cause.getMessage()));
+            send(errorMessage(cause.getMessage()));
             remover.accept(session.getId());
+        }
+
+        @Override
+        public void completed() {
+            if (session.isOpen()) {
+                try {
+                    session.close(CloseStatus.NORMAL);
+                } catch (Exception e) {
+                    log.warn("Failed to close completed live session {}", session.getId(), e);
+                }
+            }
         }
 
         private void send(String payload) {

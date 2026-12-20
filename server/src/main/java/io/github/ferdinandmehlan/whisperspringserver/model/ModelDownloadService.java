@@ -29,6 +29,10 @@ import org.springframework.stereotype.Service;
 /**
  * Downloads known ggml models into the model directory, one at a time.
  *
+ * <p>A model is fetched from the configured base URL with the model id appended, unless its
+ * catalog entry carries an explicit URL - the Silero VAD helper does, because its file lives in a
+ * different repository.
+ *
  * <p>A download first lands in a {@code .part} file, which the model scanner ignores, and is
  * atomically renamed to the final name only when complete - a partial file therefore never
  * shows up in the catalog and is never served as a model. While in flight the transfer reports
@@ -237,7 +241,7 @@ public class ModelDownloadService {
         Path directory = manager.modelDirectory();
         Path part = directory.resolve(id + ".bin.part");
         Path destination = directory.resolve(id + ".bin");
-        try (Transfer opened = fetcher.open(URI.create(properties.getBaseUrl() + "/" + id + ".bin"))) {
+        try (Transfer opened = fetcher.open(sourceFor(id))) {
             synchronized (stateLock) {
                 transfer = opened;
                 if (opened.totalBytes() > 0) {
@@ -287,6 +291,19 @@ public class ModelDownloadService {
             }
             endDownload();
         }
+    }
+
+    /**
+     * Resolves the source location of a known model: the entry's explicit URL when it has one,
+     * because its file lives in a different repository, otherwise the configured base URL with
+     * the model id appended.
+     *
+     * @param id the known model id
+     * @return the location to download from
+     */
+    private URI sourceFor(String id) {
+        KnownGgmlModels known = KnownGgmlModels.find(id).orElseThrow(() -> new ModelNotFoundException(id));
+        return known.url() != null ? URI.create(known.url()) : URI.create(properties.getBaseUrl() + "/" + id + ".bin");
     }
 
     private void addBytesDone(int read) {

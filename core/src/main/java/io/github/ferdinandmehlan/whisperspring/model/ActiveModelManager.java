@@ -52,6 +52,8 @@ public class ActiveModelManager implements AutoCloseable {
     private volatile WhisperNative context;
     private volatile String activeId;
     private volatile String holder;
+    /** Set by {@link #close()}; frees a held context only once its lease comes back. */
+    private volatile boolean closing;
 
     /**
      * Creates a manager that shares the given native library across the models it loads. The
@@ -182,6 +184,40 @@ public class ActiveModelManager implements AutoCloseable {
     }
 
     /**
+     * Attempts to acquire the model for exclusive use, waiting up to the given time.
+     *
+     * <p>Like {@link #acquire(String, String, Runnable)}, this call loads the model first when
+     * needed and queues behind the current holder in fair order - but it gives up and returns
+     * {@code null} instead of waiting indefinitely. Callers that must not be blocked for
+     * arbitrary times, like partial transcriptions that can simply be skipped when the model
+     * stays busy, use this.
+     *
+     * @param modelId the model to use, from the catalog
+     * @param holder a short description of the work, for reporting while it holds the model
+     * @param timeoutMs how long to wait for the usage slot before giving up, {@code 0} for no
+     *     wait at all
+     * @return a lease that grants exclusive use of the model until it is closed, or
+     *     {@code null} when the model was not available within the timeout
+     * @throws ModelNotFoundException when no model with that id exists
+     * @throws ModelLoadException when the model file exists but cannot be loaded
+     * @throws InterruptedException when the caller is interrupted while queued
+     */
+    public ActiveModel tryAcquire(String modelId, String holder, long timeoutMs) throws InterruptedException {
+        Objects.requireNonNull(modelId, "modelId");
+        ModelDescriptor model = requireModel(modelId);
+        long startedAt = System.nanoTime();
+        if (!usageSlot.tryAcquire(Math.max(0, timeoutMs), TimeUnit.MILLISECONDS)) {
+            return null;
+        }
+        try {
+            return activation(model, holder, queueWaitMillis(startedAt));
+        } catch (RuntimeException | Error failure) {
+            usageSlot.release();
+            throw failure;
+        }
+    }
+
+    /**
      * Tells whether this caller would queue instead of going straight through. Both a held model
      * and an existing queue mean waiting.
      *
@@ -229,6 +265,7 @@ public class ActiveModelManager implements AutoCloseable {
         holder = null;
         usageSlot.release();
         log.info("Model {} released, next caller may proceed", lease.id());
+        freeContextIfClosing();
     }
 
     private static long queueWaitMillis(long startedAt) {
@@ -236,15 +273,42 @@ public class ActiveModelManager implements AutoCloseable {
     }
 
     /**
-     * Closes the active model, if any. Called on shutdown; callers that still hold a lease
-     * release it independently, so closing twice is a no-op.
+     * Closes the active model, if any. Called on shutdown.
+     *
+     * <p>Freeing a native context while a lease is mid-inference would be a use-after-free, so
+     * when the model is still held the free is deferred: the context is closed as soon as the
+     * outstanding lease is released. Closing twice is a no-op.
      */
     @Override
     public void close() {
+        closing = true;
+        freeContextIfClosing();
+    }
+
+    /**
+     * Frees the active context when closing was requested and no lease holds the slot. Takes the
+     * slot to make the free exclusive against in-flight activations and releases.
+     */
+    private void freeContextIfClosing() {
+        if (!closing) {
+            return;
+        }
         WhisperNative current = context;
-        context = null;
-        activeId = null;
-        closeQuietly(current);
+        if (current == null) {
+            return;
+        }
+        if (usageSlot.tryAcquire()) {
+            try {
+                log.info("Closing model {}", activeId);
+                context = null;
+                activeId = null;
+                closeQuietly(current);
+            } finally {
+                usageSlot.release();
+            }
+        } else {
+            log.info("Model {} still in use; its context frees when the lease is released", activeId);
+        }
     }
 
     private static void closeQuietly(WhisperNative native_) {

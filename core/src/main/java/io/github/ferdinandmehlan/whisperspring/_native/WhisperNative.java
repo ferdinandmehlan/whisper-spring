@@ -161,13 +161,60 @@ public class WhisperNative extends WhisperH implements AutoCloseable {
     }
 
     /**
+     * Result of a transcription that also exposes the native token ids per segment, for use as
+     * prompt tokens when carrying recent context into the next decode window (streaming).
+     *
+     * @param transcription   the transcription
+     * @param segmentTokenIds the token ids per segment, in order; empty lists when not collected
+     */
+    public record TranscriptionWithTokenIds(WhisperTranscription transcription, List<List<Integer>> segmentTokenIds) {
+
+        /**
+         * Returns all token ids across all segments, flattened in order, ready to pass as
+         * {@code prompt_tokens}.
+         */
+        public int[] allTokenIds() {
+            int total = 0;
+            for (List<Integer> ids : segmentTokenIds) {
+                total += ids.size();
+            }
+            int[] result = new int[total];
+            int pos = 0;
+            for (List<Integer> ids : segmentTokenIds) {
+                for (int id : ids) {
+                    result[pos++] = id;
+                }
+            }
+            return result;
+        }
+    }
+
+    /**
      * Transcribes audio data with custom transcription configuration.
      *
      * @param audioData array of float audio samples
      * @param transcriptionOptions configuration for transcription
-     * @return list of transcription segments
+     * @return the transcription with its segments
      */
     public WhisperTranscription transcribe(float[] audioData, WhisperTranscriptionOptions transcriptionOptions) {
+        return transcribeInternal(audioData, transcriptionOptions, false).transcription();
+    }
+
+    /**
+     * Transcribes audio data and also collects the native token ids of every segment, needed to
+     * carry recent context into the next decode window for live transcription.
+     *
+     * @param audioData array of float audio samples
+     * @param transcriptionOptions configuration for transcription
+     * @return the transcription together with the per-segment token ids
+     */
+    public TranscriptionWithTokenIds transcribeWithTokenIds(
+            float[] audioData, WhisperTranscriptionOptions transcriptionOptions) {
+        return transcribeInternal(audioData, transcriptionOptions, true);
+    }
+
+    private TranscriptionWithTokenIds transcribeInternal(
+            float[] audioData, WhisperTranscriptionOptions transcriptionOptions, boolean collectTokenIds) {
 
         try (Arena callArena = Arena.ofConfined()) {
             MemorySegment audioSegment = callArena.allocateFrom(ValueLayout.JAVA_FLOAT, audioData);
@@ -180,6 +227,7 @@ public class WhisperNative extends WhisperH implements AutoCloseable {
 
             int nSegments = fullNSegments(ctx);
             List<WhisperSegment> segments = new ArrayList<>(nSegments);
+            List<List<Integer>> segmentTokenIds = new ArrayList<>(nSegments);
 
             for (int i = 0; i < nSegments; i++) {
                 long t0 = fullGetSegmentT0(ctx, i) * 10;
@@ -187,6 +235,15 @@ public class WhisperNative extends WhisperH implements AutoCloseable {
                 MemorySegment textSegment = fullGetSegmentText(ctx, i);
                 String text = textSegment.reinterpret(1000).getString(0);
                 segments.add(new WhisperSegment(text, t0, t1));
+
+                List<Integer> ids = new ArrayList<>();
+                if (collectTokenIds) {
+                    int nTokens = fullNTokens(ctx, i);
+                    for (int j = 0; j < nTokens; j++) {
+                        ids.add(fullGetTokenId(ctx, i, j));
+                    }
+                }
+                segmentTokenIds.add(ids);
             }
 
             String fullTranscriptText = segments.stream()
@@ -194,8 +251,9 @@ public class WhisperNative extends WhisperH implements AutoCloseable {
                     .filter(text -> text != null && !text.isBlank())
                     .collect(Collectors.joining("\n"));
 
-            return new WhisperTranscription(fullTranscriptText)
+            WhisperTranscription transcription = new WhisperTranscription(fullTranscriptText)
                     .withTranscriptionMetadata(new WhisperTranscriptionMetadata(segments));
+            return new TranscriptionWithTokenIds(transcription, segmentTokenIds);
         } catch (Throwable t) {
             throw new RuntimeException("Failed to transcribe", t);
         }

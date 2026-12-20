@@ -1,6 +1,6 @@
 package io.github.ferdinandmehlan.whisperspring.live;
 
-import java.io.InterruptedIOException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 import org.slf4j.Logger;
@@ -8,7 +8,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * A fixed-capacity thread-safe ring buffer for audio PCM data.
- * Supports blocking dequeue and non-blocking enqueue operations.
+ * Supports a timed non-blocking drain and non-blocking enqueue operations.
  * Uses a {@link ReentrantLock} with a {@link Condition} to coordinate
  * producer and consumer threads.
  */
@@ -80,42 +80,57 @@ public class AudioRingBuffer {
     }
 
     /**
-     * Dequeues a specified number of bytes from the buffer, blocking
-     * until enough data is available.
+     * Drains everything that is currently available, waiting for the first byte to arrive for up
+     * to the given time.
      *
-     * @param length the number of bytes to dequeue
-     * @return a byte array containing the dequeued audio data
-     * @throws InterruptedIOException if the thread is interrupted while waiting
+     * <p>Unlike a dequeue of one specific length, no exact size is required: whatever has been
+     * enqueued by the time the wait expires is returned, and a caller that times out with an
+     * empty buffer gets an empty array. An interrupt ends the wait early and returns what is
+     * available.
+     *
+     * @param timeoutMs how long to wait for the first byte to arrive
+     * @return the drained audio, empty when the buffer held nothing within the timeout
      */
-    public byte[] dequeue(int length) throws InterruptedIOException {
-        if (length <= 0) return new byte[0];
-
+    public byte[] drainAvailable(long timeoutMs) {
         lock.lock();
         try {
-            while (size < length) {
+            long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(Math.max(0, timeoutMs));
+            while (size == 0) {
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0) {
+                    return new byte[0];
+                }
                 try {
-                    notEmpty.await();
+                    notEmpty.awaitNanos(remaining);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
-                    throw new InterruptedIOException(
-                            "Transcription thread interrupted while waiting for audio packets.");
+                    break;
                 }
             }
-
-            byte[] result = new byte[length];
-            int part = Math.min(length, capacity - head);
-            System.arraycopy(buffer, head, result, 0, part);
-            if (part < length) {
-                System.arraycopy(buffer, 0, result, part, length - part);
-            }
-
-            head = (head + length) % capacity;
-            size -= length;
-            totalBytesDequeued += length;
-            return result;
+            return size == 0 ? new byte[0] : copyOut(size);
         } finally {
             lock.unlock();
         }
+    }
+
+    /**
+     * Copies and removes the given number of bytes from the head of the buffer.
+     *
+     * @param length the number of bytes to copy out, at most {@link #size}
+     * @return a byte array with the copied audio
+     */
+    private byte[] copyOut(int length) {
+        byte[] result = new byte[length];
+        int part = Math.min(length, capacity - head);
+        System.arraycopy(buffer, head, result, 0, part);
+        if (part < length) {
+            System.arraycopy(buffer, 0, result, part, length - part);
+        }
+
+        head = (head + length) % capacity;
+        size -= length;
+        totalBytesDequeued += length;
+        return result;
     }
 
     /**

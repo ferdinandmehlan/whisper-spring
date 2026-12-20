@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { TranscriptionPage } from './pages/transcription.page';
@@ -283,7 +284,9 @@ test('a transcription waits its turn while another client holds the model', asyn
   await app.attachAudio(AUDIO);
   await app.selectModel(MODEL);
 
-  await holdModel(page, MODEL);
+  // The holder transcribes the same fixture: one inference, and the slot is
+  // held until its stream ends.
+  await holdModel(page, MODEL, await readFile(AUDIO));
   await app.transcribe.click();
 
   await expect(page).toHaveURL(/\/transcription\/[0-9a-f-]{36}$/);

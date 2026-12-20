@@ -287,12 +287,24 @@ class ActiveModelManagerTest {
     }
 
     @Test
-    void testManagerCloseShutsDownTheActiveModel() throws Exception {
-        ActiveModel lease = manager.acquire("a", "first", null);
+    void testManagerCloseShutsDownAnIdleModel() throws Exception {
+        try (ActiveModel ignored = manager.acquire("a", "first", null)) {
+            // holds and releases the model
+        }
         manager.close();
         assertThat(manager.activeId()).isNull();
         verify(context("a")).close();
+    }
+
+    @Test
+    void testManagerCloseWhileHeldDefersTheFreeUntilTheLeaseIsReleased() throws Exception {
+        ActiveModel lease = manager.acquire("a", "first", null);
+        manager.close();
+        // The lease may still be mid-inference, so the native context must stay alive.
+        assertThat(manager.inUse()).isTrue();
+        verify(context("a"), never()).close();
         lease.close();
+        verify(context("a")).close();
     }
 
     /**

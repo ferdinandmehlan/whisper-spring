@@ -110,6 +110,37 @@ class ModelDownloadServiceTest {
     }
 
     @Test
+    void testAModelWithoutAnExplicitUrlDownloadsFromTheBaseUrl() throws Exception {
+        var requested = new java.util.concurrent.atomic.AtomicReference<java.net.URI>();
+        service = service(source -> {
+            requested.set(source);
+            return new ModelDownloadService.Transfer(new ByteArrayInputStream(PAYLOAD), PAYLOAD.length);
+        });
+
+        service.start(MODEL);
+        await(() -> service.inFlight().isEmpty(), "the download never finished");
+
+        assertThat(requested.get()).hasToString("http://fixtures/" + MODEL + ".bin");
+    }
+
+    @Test
+    void testAModelWithAnExplicitUrlDownloadsFromThatUrl() throws Exception {
+        var requested = new java.util.concurrent.atomic.AtomicReference<java.net.URI>();
+        service = service(source -> {
+            requested.set(source);
+            return new ModelDownloadService.Transfer(new ByteArrayInputStream(PAYLOAD), PAYLOAD.length);
+        });
+
+        service.start("ggml-silero-v5.1.2");
+        await(() -> service.inFlight().isEmpty(), "the download never finished");
+
+        assertThat(requested.get())
+                .hasToString("https://huggingface.co/ggml-org/silero-v5.1.2/resolve/main/ggml-silero-v5.1.2.bin");
+        assertThat(Files.exists(modelDirectory.resolve("ggml-silero-v5.1.2.bin")))
+                .isTrue();
+    }
+
+    @Test
     void testAnUnknownModelIdIsRejected() {
         service = service(payloadFetcher());
 

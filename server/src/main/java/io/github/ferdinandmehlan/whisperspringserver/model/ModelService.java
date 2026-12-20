@@ -78,12 +78,23 @@ public class ModelService {
 
     private AvailableModel toAvailable(
             KnownGgmlModels known, ActiveModelManager manager, ModelDownloadService.InFlight inFlight) {
-        boolean installed = manager != null && manager.findModel(known.id()).isPresent();
+        boolean installed = manager != null && installed(known, manager);
         DownloadProgress progress = inFlight != null && inFlight.id().equals(known.id())
                 ? new DownloadProgress(inFlight.bytesDone(), inFlight.bytesTotal())
                 : null;
         return new AvailableModel(
                 known.id(), known.sizeBytes(), installed, progress, downloads.lastErrorFor(known.id()));
+    }
+
+    /**
+     * A model counts as installed when the scanner lists it, or - for helper models the scanner
+     * excludes by design, like the Silero VAD net - when its file is on disk.
+     */
+    private static boolean installed(KnownGgmlModels known, ActiveModelManager manager) {
+        if (manager.findModel(known.id()).isPresent()) {
+            return true;
+        }
+        return Files.exists(manager.modelDirectory().resolve(known.id() + ".bin"));
     }
 
     /**

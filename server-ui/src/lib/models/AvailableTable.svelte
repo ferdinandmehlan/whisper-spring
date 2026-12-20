@@ -12,8 +12,9 @@
     <p class="app-hint hint">
       The ggml models the server knows and can fetch from
       <span class="app-mono">whisper.model-download.base-url</span>
-      into the model directory. One download at a time; a transfer only lands as
-      <span class="app-mono">.bin</span> once complete.
+      into the model directory. The Silero entry is the voice-activity helper for live transcription -
+      it fetches from its own repository and is never a selectable model. One download at a time; a transfer
+      only lands as <span class="app-mono">.bin</span> once complete.
     </p>
   </div>
 
@@ -35,7 +36,12 @@
       {@const inFlight = model.download != null}
       <li class="row" class:downloading={inFlight}>
         <div class="col-name">
-          <span class="name app-mono">{model.id}</span>
+          <span class="row-title">
+            <span class="name app-mono">{model.id}</span>
+            {#if model.id.startsWith('ggml-silero-')}
+              <span class="app-chip">VAD helper</span>
+            {/if}
+          </span>
           {#if model.error}
             <span class="row-error app-mono">{model.error}</span>
           {/if}
@@ -167,6 +173,12 @@
     min-width: 0;
     flex-direction: column;
     gap: 2px;
+  }
+
+  .row-title {
+    display: flex;
+    gap: 6px;
+    align-items: center;
   }
 
   .name {

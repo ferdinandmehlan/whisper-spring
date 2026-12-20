@@ -2,13 +2,21 @@
   interface Props {
     pressed: boolean;
     label: string;
+    disabled?: boolean;
     ontoggle: () => void;
   }
 
-  let { pressed, label, ontoggle }: Props = $props();
+  let { pressed, label, disabled = false, ontoggle }: Props = $props();
 </script>
 
-<button class="switch" aria-pressed={pressed} aria-label={label} onclick={ontoggle}>
+<button
+  class="switch"
+  class:disabled
+  aria-pressed={pressed}
+  aria-label={label}
+  {disabled}
+  onclick={ontoggle}
+>
   <span></span>
 </button>
 
@@ -44,5 +52,10 @@
   .switch[aria-pressed='true'] span {
     background: var(--app-on-fill);
     transform: translateX(14px);
+  }
+
+  .switch:disabled {
+    cursor: default;
+    opacity: 0.45;
   }
 </style>

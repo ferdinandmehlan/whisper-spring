@@ -1,5 +1,6 @@
 <script lang="ts">
   import ModelSelect from '#/lib/models/ModelSelect.svelte';
+  import LiveOptionsSection from '#/lib/live/LiveOptionsSection.svelte';
   import { BLOCK_SIZE, SAMPLE_RATE, live } from '#/lib/live/live.svelte';
   import { options } from '#/lib/transcriptions/options.svelte';
 
@@ -37,6 +38,8 @@
   </div>
 </section>
 
+<LiveOptionsSection />
+
 <section class="app-block" role="group" aria-labelledby="live-session">
   <h3 class="app-eyebrow" id="live-session">session</h3>
   <dl class="app-kv">
@@ -45,7 +48,11 @@
       <dd class="app-mono">{live.phase}</dd>
     </div>
     <div class="app-kv-row">
-      <dt>segments</dt>
+      <dt>engine</dt>
+      <dd class="app-mono">{live.engine ?? '—'}</dd>
+    </div>
+    <div class="app-kv-row">
+      <dt>lines</dt>
       <dd class="app-mono">{live.segments}</dd>
     </div>
   </dl>
