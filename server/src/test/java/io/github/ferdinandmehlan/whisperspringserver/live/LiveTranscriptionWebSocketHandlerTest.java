@@ -176,6 +176,10 @@ public class LiveTranscriptionWebSocketHandlerTest extends BaseIntegrationTest {
                 .isEqualTo("sliding");
 
         stream(samplePcmBytes());
+        // A slow runner may still owe window decodes when the stream ends, so wait for the
+        // engine's first transcript frame before the stop: the steps then have real audio to
+        // work on and the final sweep has a hypothesis to commit.
+        poll(messages, 60);
         session.sendMessage(new TextMessage("{\"type\":\"stop\"}"));
 
         List<String> all = collect(messages);

@@ -24,9 +24,11 @@ import org.slf4j.LoggerFactory;
  * buffer with its already-committed words dropped, and the longest word prefix shared by the last
  * two insertions is committed. Because the windows overlap, a word is only committed once a
  * second decode confirms it, which keeps the committed line stable while the open part stays a
- * partial. Committed audio is trimmed from the rolling buffer (a half second of keep-tail stays,
- * so the boundary words keep their context), and the recent tokens travel on as prompt tokens,
- * the same streaming recipe as the whisper.cpp sliding mode.
+ * partial. When the session is stopped, the final sweep decodes the current window once more and
+ * commits the whole open hypothesis, so the trailing audio is never dropped. Committed audio is
+ * trimmed from the rolling buffer (a half second of keep-tail stays, so the boundary words keep
+ * their context), and the recent tokens travel on as prompt tokens, the same streaming recipe as
+ * the whisper.cpp sliding mode.
  *
  * <p>There are no timestamps in this mode; both partial and committed lines carry
  * {@code null} times.
@@ -180,11 +182,17 @@ public class SlidingLiveTranscriptionEngine implements LiveTranscriptionEngine {
      * Decodes the current window when a full step of new audio has arrived, commits whatever the
      * previous hypothesis agrees with, and emits the open part as a partial.
      *
+     * <p>The final sweep does not need new audio: the session is over, so it decodes the window it
+     * has and commits the whole open hypothesis instead of dropping the tail.
+     *
      * @param boundedWait wait at most {@link #SWEEP_WAIT_MS} for the model, for the final step
      */
     private void step(boolean boundedWait) {
         long endSample = baseOffsetSamples + rollingSize;
-        if (endSample - lastStepEndSample < stepSamples || rollingSize < windowSamples) {
+        if (rollingSize < windowSamples) {
+            return;
+        }
+        if (!boundedWait && endSample - lastStepEndSample < stepSamples) {
             return;
         }
         lastStepEndSample = endSample;
@@ -223,6 +231,13 @@ public class SlidingLiveTranscriptionEngine implements LiveTranscriptionEngine {
 
         int agreed = previousInsertion == null ? 0 : commonWordPrefix(previousInsertion, insertion);
         previousInsertion = insertion;
+
+        if (boundedWait) {
+            // The final sweep commits the whole open hypothesis: the session is ending, so the
+            // tail is final whether or not a second decode confirmed it. The drop above has
+            // already excluded committed words, so nothing is committed twice.
+            agreed = insertion.size();
+        }
 
         if (agreed > 0) {
             List<String> newCommitted = insertion.subList(0, agreed);
