@@ -9,8 +9,6 @@ import io.github.ferdinandmehlan.whisperspringserver.transcription.api.Transcrip
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.FileSystemResource;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -58,16 +56,20 @@ public class ModelControllerTest extends BaseIntegrationTest {
     }
 
     private ResponseEntity<ModelListResponse> models() {
-        return testRestTemplate.getForEntity("/api/models", ModelListResponse.class);
+        return toResponseEntity(
+                restTestClient.get().uri("/api/models").exchange().returnResult(ModelListResponse.class));
     }
 
     private ResponseEntity<TranscriptionResponse> transcribe() {
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
         body.add("file", new FileSystemResource(SAMPLE));
         body.add("model", MODEL);
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
-        return testRestTemplate.postForEntity(
-                "/api/transcription", new HttpEntity<>(body, headers), TranscriptionResponse.class);
+        return toResponseEntity(restTestClient
+                .post()
+                .uri("/api/transcription")
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(body)
+                .exchange()
+                .returnResult(TranscriptionResponse.class));
     }
 }

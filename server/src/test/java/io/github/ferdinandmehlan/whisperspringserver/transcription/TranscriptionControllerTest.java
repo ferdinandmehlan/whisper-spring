@@ -11,8 +11,6 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.core.io.FileSystemResource;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -109,24 +107,29 @@ public class TranscriptionControllerTest extends BaseIntegrationTest {
         assertWithFileIncludingHttpStatus(response);
     }
 
-    private ResponseEntity<TranscriptionResponse> transcribe(HttpEntity<MultiValueMap<String, Object>> request) {
+    private ResponseEntity<TranscriptionResponse> transcribe(MultiValueMap<String, Object> request) {
         return post("transcription", request, TranscriptionResponse.class);
     }
 
-    private ResponseEntity<String> transcribeStreaming(HttpEntity<MultiValueMap<String, Object>> request) {
+    private ResponseEntity<String> transcribeStreaming(MultiValueMap<String, Object> request) {
         return post("transcription", request, String.class);
     }
 
-    private <T> ResponseEntity<T> post(
-            String path, HttpEntity<MultiValueMap<String, Object>> request, Class<T> responseType) {
-        return testRestTemplate.postForEntity("/api/" + path, request, responseType);
+    private <T> ResponseEntity<T> post(String path, MultiValueMap<String, Object> body, Class<T> responseType) {
+        return toResponseEntity(restTestClient
+                .post()
+                .uri("/api/" + path)
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(body)
+                .exchange()
+                .returnResult(responseType));
     }
 
     /**
-     * Builds a transcription request for the given model, or without a model at all when it is
-     * {@code null}.
+     * Builds a transcription request body for the given model, or without a model at all when it
+     * is {@code null}.
      */
-    private static HttpEntity<MultiValueMap<String, Object>> multipart(Path audioPath, String model, boolean stream) {
+    private static MultiValueMap<String, Object> multipart(Path audioPath, String model, boolean stream) {
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
         body.add("file", new FileSystemResource(audioPath));
         if (model != null) {
@@ -135,8 +138,6 @@ public class TranscriptionControllerTest extends BaseIntegrationTest {
         if (stream) {
             body.add("stream", "true");
         }
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
-        return new HttpEntity<>(body, headers);
+        return body;
     }
 }

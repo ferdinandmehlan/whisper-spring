@@ -11,8 +11,6 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.FileSystemResource;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -49,7 +47,7 @@ public class NoModelLocationTest extends BaseIntegrationTest {
     public void testTheModelListsAreEmpty() throws Exception {
         assertThat(models).as("the manager bean is missing altogether").isNull();
 
-        ResponseEntity<String> api = testRestTemplate.getForEntity("/api/models", String.class);
+        ResponseEntity<String> api = get("/api/models");
         assertThat(api.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode body = objectMapper().readTree(api.getBody());
         assertThat(body.path("active").isNull()).isTrue();
@@ -57,7 +55,7 @@ public class NoModelLocationTest extends BaseIntegrationTest {
         assertThat(body.path("holder").isNull()).isTrue();
         assertThat(body.path("models").size()).as("the api catalog is empty").isZero();
 
-        ResponseEntity<String> v1 = testRestTemplate.getForEntity("/v1/models", String.class);
+        ResponseEntity<String> v1 = get("/v1/models");
         assertThat(v1.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode data = objectMapper().readTree(v1.getBody()).get("data");
         assertThat(data.isArray()).isTrue();
@@ -66,7 +64,7 @@ public class NoModelLocationTest extends BaseIntegrationTest {
 
     @Test
     public void testAV1RequestForOneModelFailsLikeAnUnknownModel() {
-        ResponseEntity<String> response = testRestTemplate.getForEntity("/v1/models/" + MODEL, String.class);
+        ResponseEntity<String> response = get("/v1/models/" + MODEL);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(response.getBody())
@@ -110,9 +108,17 @@ public class NoModelLocationTest extends BaseIntegrationTest {
         if (stream) {
             body.add("stream", "true");
         }
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
-        return testRestTemplate.postForEntity("/api/transcription", new HttpEntity<>(body, headers), String.class);
+        return toResponseEntity(restTestClient
+                .post()
+                .uri("/api/transcription")
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(body)
+                .exchange()
+                .returnResult(String.class));
+    }
+
+    private ResponseEntity<String> get(String path) {
+        return toResponseEntity(restTestClient.get().uri(path).exchange().returnResult(String.class));
     }
 
     /**
