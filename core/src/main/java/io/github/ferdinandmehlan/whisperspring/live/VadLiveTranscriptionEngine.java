@@ -70,7 +70,6 @@ public class VadLiveTranscriptionEngine implements LiveTranscriptionEngine {
     private final LiveVad vad;
     private final LiveTranscriptListener listener;
     private final AudioRingBuffer ringBuffer;
-    private final Thread consumer;
 
     private final float[] rolling;
     private final int rollingCapSamples;
@@ -115,7 +114,7 @@ public class VadLiveTranscriptionEngine implements LiveTranscriptionEngine {
         this.rollingCapSamples =
                 Math.max(DEFAULT_ROLLING_CAP_MS, options.maxUtteranceMs() + 5000) * SAMPLE_RATE / 1000;
         this.rolling = new float[rollingCapSamples];
-        this.consumer = Thread.ofVirtual().name("live-vad-" + sessionId).start(this::run);
+        Thread.ofVirtual().name("live-vad-" + sessionId).start(this::run);
     }
 
     @Override
@@ -134,12 +133,15 @@ public class VadLiveTranscriptionEngine implements LiveTranscriptionEngine {
     /**
      * Stops the engine: the consumer drains what is left, commits the still-open tail utterance
      * and releases every native resource. Safe to call more than once.
+     *
+     * <p>Only the flag is set; the consumer is not interrupted. Interrupting would wake the drain
+     * only marginally earlier (it polls every {@link #POLL_TIMEOUT_MS}) but could deliver the
+     * interrupt while the consumer is already in the final sweep, aborting one of its blocking
+     * sends and making the server close the connection abnormally instead of cleanly.
      */
     @Override
     public void close() {
-        if (closed.compareAndSet(false, true)) {
-            consumer.interrupt();
-        }
+        closed.set(true);
     }
 
     /**
@@ -157,7 +159,7 @@ public class VadLiveTranscriptionEngine implements LiveTranscriptionEngine {
                 }
                 process(chunk);
             }
-            // close() interrupted the drain; clear the flag so the sweep may still block on the model.
+            // Clear any pending interrupt so the sweep may still block on the model.
             Thread.interrupted();
             finalSweep();
         } catch (ModelNotFoundException | ModelLoadException e) {

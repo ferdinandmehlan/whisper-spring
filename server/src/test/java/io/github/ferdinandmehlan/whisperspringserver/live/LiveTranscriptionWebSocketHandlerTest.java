@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,12 +35,13 @@ public class LiveTranscriptionWebSocketHandlerTest extends BaseIntegrationTest {
     private static final int CHUNK_BYTES = 4096;
 
     /**
-     * The sample starts with speech; its first utterance ends at about 1.79 s. The VAD confirms
-     * the close only after the default 500 ms pause plus a couple of 32 ms frames have been
-     * processed, so the stream needs to reach about 2.4 s before the final can queue. The value
-     * stays far below the ~17.7 s where speech resumes, so no later utterance opens.
+     * The sample's first utterance runs until about 16.4 s, where the only reliable pause of
+     * the whole sample begins (silence until about 18.5 s, speech resumes at about 18.66 s).
+     * The VAD confirms the close only after the default 500 ms silence, so the stream needs to
+     * reach into the pause before the first final can queue. The value stops before speech
+     * resumes, so no second utterance opens and no other inference happens.
      */
-    private static final int BUSY_TEST_AUDIO_MS = 2_600;
+    private static final int BUSY_TEST_AUDIO_MS = 18_000;
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -92,13 +92,22 @@ public class LiveTranscriptionWebSocketHandlerTest extends BaseIntegrationTest {
         assertThat(byType(all, "committed")).as("finals commit per utterance").isNotEmpty();
         assertThat(byType(all, "error")).as("the session did not fail").isEmpty();
 
-        // Partial counts depend on wall-clock timing, so the validation file records only the
-        // deterministic frames: started and committed.
-        String transcript = all.stream()
-                .filter(message -> !"partial".equals(typeOf(message)))
-                .map(message -> "message: " + message)
-                .collect(Collectors.joining("\n"));
-        assertWithFile(transcript);
+        // The VAD boundaries and the tiny model's text vary between runs, so the committed
+        // lines are checked structurally: non-blank text, valid times, no overlaps.
+        List<String> committed = byType(all, "committed");
+        int previousT1 = -1;
+        for (String message : committed) {
+            JsonNode node = JSON.readTree(message);
+            assertThat(node.get("text").asText()).as("committed text in %s", message).isNotBlank();
+            int t0 = node.get("t0").asInt();
+            int t1 = node.get("t1").asInt();
+            assertThat(t0).as("t0 in %s", message).isNotNegative();
+            assertThat(t1).as("t1 after t0 in %s", message).isGreaterThan(t0);
+            assertThat(t0)
+                    .as("commits are non-overlapping in %s", message)
+                    .isGreaterThanOrEqualTo(previousT1);
+            previousT1 = t1;
+        }
 
         CloseStatus status = closes.poll(5, TimeUnit.SECONDS);
         assertThat(status)

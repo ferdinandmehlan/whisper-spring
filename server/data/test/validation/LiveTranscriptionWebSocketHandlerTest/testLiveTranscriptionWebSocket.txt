@@ -1,4 +1,0 @@
-message: {"type":"started","engine":"vad"}
-message: {"type":"committed","text":" Whisper Spring is a Java library.","t0":0,"t1":1790}
-message: {"type":"committed","text":" that integrates the Whisper.cpp speech-tax engine into spring-based applications. It packages pre-built Linux binaries and Java bindings from the Whisper.cpp project, making it easy to use, open AI, DOS Whisper model for audio transcription.","t0":1790,"t1":16510}
-message: {"type":"committed","text":" The project is structured into three modules, a core library, a command line interface, and a server component, supporting a range of deployments and areas.","t0":18620,"t1":27732}

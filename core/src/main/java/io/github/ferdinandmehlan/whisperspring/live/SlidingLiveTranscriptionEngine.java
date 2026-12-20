@@ -68,7 +68,6 @@ public class SlidingLiveTranscriptionEngine implements LiveTranscriptionEngine {
     private final LiveOptions options;
     private final LiveTranscriptListener listener;
     private final AudioRingBuffer ringBuffer;
-    private final Thread consumer;
 
     private final int windowSamples = WINDOW_MS * SAMPLE_RATE / 1000;
     private final int stepSamples = STEP_MS * SAMPLE_RATE / 1000;
@@ -110,7 +109,7 @@ public class SlidingLiveTranscriptionEngine implements LiveTranscriptionEngine {
         this.ringBuffer = new AudioRingBuffer((WINDOW_MS + STEP_MS + KEEP_MS) * SAMPLE_RATE * BYTES_PER_SAMPLE / 1000, SAMPLE_RATE, CHANNELS, BYTES_PER_SAMPLE);
         this.rolling = new float[(WINDOW_MS + STEP_MS) * SAMPLE_RATE / 1000];
         this.committedEndSample = Long.MIN_VALUE / 2;
-        this.consumer = Thread.ofVirtual().name("live-sliding-" + sessionId).start(this::run);
+        Thread.ofVirtual().name("live-sliding-" + sessionId).start(this::run);
     }
 
     @Override
@@ -129,12 +128,15 @@ public class SlidingLiveTranscriptionEngine implements LiveTranscriptionEngine {
     /**
      * Stops the engine: the consumer steps once more with a bounded wait and releases resources.
      * Safe to call more than once.
+     *
+     * <p>Only the flag is set; the consumer is not interrupted. Interrupting would wake the drain
+     * only marginally earlier (it polls every {@link #POLL_TIMEOUT_MS}) but could deliver the
+     * interrupt while the consumer is already in the final step, aborting one of its blocking
+     * sends and making the server close the connection abnormally instead of cleanly.
      */
     @Override
     public void close() {
-        if (closed.compareAndSet(false, true)) {
-            consumer.interrupt();
-        }
+        closed.set(true);
     }
 
     /**
