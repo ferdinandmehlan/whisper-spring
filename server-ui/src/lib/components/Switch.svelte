@@ -14,7 +14,7 @@
   class:disabled
   aria-pressed={pressed}
   aria-label={label}
-  disabled={disabled}
+  {disabled}
   onclick={ontoggle}
 >
   <span></span>

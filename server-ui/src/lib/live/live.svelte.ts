@@ -275,6 +275,25 @@ class LiveState {
     this.cleanup();
   }
 
+  /**
+   * Releases every session resource; the engine belongs to the session, so it
+   * is reported as absent once the session is over.
+   */
+  cleanup() {
+    this.engine = null;
+    if (this.#ws) {
+      const socket = this.#ws;
+      this.#ws = null;
+      socket.onopen = null;
+      socket.onclose = null;
+      socket.onerror = null;
+      socket.onmessage = null;
+      if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) {
+        socket.close();
+      }
+    }
+  }
+
   /** Stops the microphone and the level meter, keeping the socket open for the final sweep. */
   #stopAudio() {
     this.level = 0;
@@ -302,20 +321,6 @@ class LiveState {
     if (this.#stream) {
       this.#stream.getTracks().forEach((track) => track.stop());
       this.#stream = null;
-    }
-  }
-
-  cleanup() {
-    if (this.#ws) {
-      const socket = this.#ws;
-      this.#ws = null;
-      socket.onopen = null;
-      socket.onclose = null;
-      socket.onerror = null;
-      socket.onmessage = null;
-      if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) {
-        socket.close();
-      }
     }
   }
 }

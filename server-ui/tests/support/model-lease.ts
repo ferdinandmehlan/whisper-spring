@@ -10,17 +10,27 @@ import type { Page } from '@playwright/test';
  * transcription, which leases the model for the whole inference and releases
  * it when its stream ends. The request's promise sits on `window` so the test
  * releases the slot by letting it complete.
+ *
+ * <p>The audio crosses the evaluate boundary as base64. A Node Buffer does not
+ * survive page.evaluate serialization - it arrives as undefined, the form part
+ * becomes the literal string "undefined", and the server answers the
+ * transcription with a 415 instead of holding the slot.
  */
 export async function holdModel(
   page: Page,
   modelId: string,
   audio: ArrayBuffer | Uint8Array
 ): Promise<void> {
-  const bytes = audio instanceof ArrayBuffer ? audio : new Uint8Array(audio).buffer;
+  const bytes = audio instanceof ArrayBuffer ? new Uint8Array(audio) : new Uint8Array(audio);
+  const base64 = Buffer.from(bytes).toString('base64');
   await page.evaluate(
-    ([model, data]) => {
+    ([model, base64]) => {
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+
       const form = new FormData();
-      form.append('file', new Blob([data], { type: 'audio/m4a' }), 'sample.m4a');
+      form.append('file', new Blob([bytes], { type: 'audio/m4a' }), 'sample.m4a');
       form.append('model', model);
       (window as unknown as { holder: Promise<unknown> }).holder = fetch('/api/transcription', {
         method: 'POST',
@@ -35,7 +45,7 @@ export async function holdModel(
         return response.text();
       });
     },
-    [modelId, bytes] as [string, ArrayBuffer]
+    [modelId, base64] as [string, string]
   );
 }
 

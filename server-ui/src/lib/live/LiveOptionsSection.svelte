@@ -90,7 +90,9 @@
   <div class="app-field">
     <div class="app-field-head">
       <span class="app-sub">partial refresh</span>
-      <span class="app-mono app-value">{(liveOptions.settings.partialIntervalMs / 1000).toFixed(1)} s</span>
+      <span class="app-mono app-value">
+        {(liveOptions.settings.partialIntervalMs / 1000).toFixed(1)} s
+      </span>
     </div>
     <Slider
       min="200"
