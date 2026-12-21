@@ -2,12 +2,15 @@ package io.github.ferdinandmehlan.whisperspringserver.transcription;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import io.github.ferdinandmehlan.whisperspringserver.BaseIntegrationTest;
 import io.github.ferdinandmehlan.whisperspringserver.transcription.api.TranscriptionResponse;
 import io.github.ferdinandmehlan.whisperspringtestcommon.EnabledIfFfmpeg;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.core.io.FileSystemResource;
@@ -36,6 +39,36 @@ public class TranscriptionControllerTest extends BaseIntegrationTest {
         ResponseEntity<String> response = transcribeStreaming(multipart(SAMPLE, MODEL, true));
 
         assertWithFileIncludingHttpStatus(response);
+    }
+
+    @Test
+    public void testTranscriptionStreamingReportsProgress() throws JsonProcessingException {
+        ResponseEntity<String> response = transcribeStreaming(multipart(SAMPLE, MODEL, true));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        List<String> eventNames = new ArrayList<>();
+        List<Integer> progressValues = new ArrayList<>();
+        Long durationMs = null;
+        String currentEvent = null;
+        for (String line : response.getBody().lines().toList()) {
+            if (line.startsWith("event:")) {
+                currentEvent = line.substring("event:".length()).trim();
+                eventNames.add(currentEvent);
+            } else if (line.startsWith("data:") && currentEvent != null) {
+                var data =
+                        objectMapper().readTree(line.substring("data:".length()).trim());
+                if ("started".equals(currentEvent)) {
+                    durationMs = data.get("durationMs").asLong();
+                } else if ("progress".equals(currentEvent)) {
+                    progressValues.add(data.get("progress").asInt());
+                }
+            }
+        }
+
+        assertThat(eventNames).contains("started", "progress", "segment");
+        assertThat(durationMs).isBetween(27_000L, 28_500L);
+        assertThat(progressValues).isNotEmpty().isSorted().allMatch(value -> value >= 0 && value <= 100);
     }
 
     @Test

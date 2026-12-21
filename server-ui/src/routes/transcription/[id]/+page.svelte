@@ -9,6 +9,7 @@
   import { formatClock } from '#/lib/components/format';
   import { history } from '#/lib/transcriptions/history.svelte';
   import RunHeader from '#/lib/transcriptions/RunHeader.svelte';
+  import RunProgress from '#/lib/transcriptions/RunProgress.svelte';
   import SegmentList from '#/lib/transcriptions/SegmentList.svelte';
   import OptionsSection from '#/lib/transcriptions/OptionsSection.svelte';
 
@@ -36,19 +37,27 @@
 >
   {#if run}
     <div class="stage">
-      <RunHeader {run} />
+      <!-- The header, the progress bar and the error stay fixed at the top;
+           only the transcript below scrolls, the way the live page does it. -->
+      <div class="fixed">
+        <RunHeader {run} />
 
-      {#if run.status === 'failed'}
-        <div class="error" role="alert">
-          <Icon name="alert" size={15} />
-          <div>
-            <p class="error-text">{run.error ?? 'The transcription failed.'}</p>
-            {#if run.segments.length}
-              <p class="error-hint">What streamed in before the failure is kept below.</p>
-            {/if}
+        {#if run.status === 'transcribing'}
+          <RunProgress {run} />
+        {/if}
+
+        {#if run.status === 'failed'}
+          <div class="error" role="alert">
+            <Icon name="alert" size={15} />
+            <div>
+              <p class="error-text">{run.error ?? 'The transcription failed.'}</p>
+              {#if run.segments.length}
+                <p class="error-hint">What streamed in before the failure is kept below.</p>
+              {/if}
+            </div>
           </div>
-        </div>
-      {/if}
+        {/if}
+      </div>
 
       <SegmentList segments={run.segments} status={run.status} />
     </div>
@@ -73,10 +82,17 @@
 </WorkArea>
 
 <style>
+  /* Same contract as the live stage: the page itself does not scroll — the
+     fixed header keeps its place and the transcript pane scrolls instead. */
   .stage {
     display: flex;
-    min-height: 100%;
+    height: 100%;
+    overflow: hidden;
     flex-direction: column;
+  }
+
+  .fixed {
+    flex: none;
   }
 
   .error {

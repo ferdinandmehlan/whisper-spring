@@ -19,6 +19,8 @@ export interface SeedRun {
   model?: string;
   prompt?: string;
   error?: string;
+  progress?: number;
+  durationMs?: number;
 }
 
 /**
@@ -53,7 +55,9 @@ export function seedRuns(page: Page, runs: SeedRun[]): Promise<void> {
     fileSize: run.fileSize ?? '0 B',
     model: run.model ?? 'ggml-tiny',
     ...(run.prompt ? { prompt: run.prompt } : {}),
-    ...(run.error ? { error: run.error } : {})
+    ...(run.error ? { error: run.error } : {}),
+    ...(run.progress != null ? { progress: run.progress } : {}),
+    ...(run.durationMs != null ? { durationMs: run.durationMs } : {})
   }));
   return seedStorage(page, HISTORY_KEY, { version: 1, runs: stored });
 }

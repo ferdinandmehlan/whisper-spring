@@ -112,7 +112,9 @@ Only one model is resident at a time. While a transcription or live session hold
 callers wait their turn in a fair FIFO queue — requests are never rejected:
 
 - JSON/TEXT/SRT requests are held server-side; the response carries `X-Queue-Wait-Millis`
-- The SSE stream pushes `event:waiting` first, then `event:started`, then `event:segment` frames
+- The SSE stream pushes `event:waiting` first, then `event:started` (carrying the audio length it
+  will process), then `event:progress` frames with the percentage processed, and `event:segment`
+  frames as segments arrive
 - The live WebSocket replies with control frames, e.g. `{"type":"waiting","model":"ggml-tiny"}`,
   before `{"type":"started","model":"ggml-tiny"}` and the transcript lines
 
