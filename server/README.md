@@ -22,7 +22,7 @@ and point `WHISPER_MODEL_DIR` at it:
 docker run -p 8080:8080 \
   -e WHISPER_MODEL_DIR=/app/models \
   -v ./models:/app/models \
-  ghcr.io/ferdinandmehlan/whisper-spring-server:0.3.0
+  ghcr.io/ferdinandmehlan/whisper-spring-server:0.3.1
 ```
 
 Or run with CUDA
@@ -32,7 +32,7 @@ docker run -p 8080:8080 \
   -e WHISPER_MODEL_DIR=/app/models \
   -v ./models:/app/models \
   --gpus all \
-  ghcr.io/ferdinandmehlan/whisper-spring-server:0.3.0-cuda
+  ghcr.io/ferdinandmehlan/whisper-spring-server:0.3.1-cuda
 ```
 
 ## Gradle Tasks
