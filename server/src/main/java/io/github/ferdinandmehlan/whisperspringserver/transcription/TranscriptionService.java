@@ -92,8 +92,8 @@ public class TranscriptionService {
      * Streams the segments of a transcription as server sent events.
      *
      * <p>The stream opens with a {@code waiting} event when the model is currently in use,
-     * followed by a {@code started} event once the request holds the model, then one
-     * {@code segment} event per transcribed segment.
+     * followed by a {@code started} event once the request holds the model, then {@code progress}
+     * events as the audio is processed, and one {@code segment} event per transcribed segment.
      *
      * @param modelId   the model to transcribe with, from the catalog
      * @param audioFile the audio file resource to transcribe
@@ -110,9 +110,11 @@ public class TranscriptionService {
         Thread.ofVirtual().name("transcription-stream").start(() -> {
             try (ActiveModel lease = acquire(manager, modelId, () -> emitWaiting(sink, modelId))) {
                 log.info("Streaming transcription of audio samples with model {}", modelId);
-                sink.tryEmitNext(sse("started", TranscriptionStartedEvent.started(modelId)));
+                sink.tryEmitNext(
+                        sse("started", TranscriptionStartedEvent.started(modelId, durationMs(samples, config))));
                 NewSegmentCallback callback = new NewSegmentCallback(lease.context(), sink);
                 config.newSegmentCallback = callback;
+                config.progressCallback = new ProgressCallback(sink);
                 config.tokenTimestamps = true;
                 WhisperTranscription transcription = transcribe(lease.context(), samples, config);
                 if (callback.failure() != null) {
@@ -156,6 +158,20 @@ public class TranscriptionService {
     private static void emitWaiting(Sinks.Many<ServerSentEvent<Object>> sink, String modelId) {
         log.info("Model {} is in use, transcription request queued", modelId);
         sink.tryEmitNext(sse("waiting", TranscriptionWaitingEvent.waitingFor(modelId)));
+    }
+
+    /**
+     * The length of the audio the configuration will process, in milliseconds.
+     *
+     * <p>Mirrors the seek range Whisper itself derives from {@code offsetMs} and {@code
+     * durationMs}, so a progress percentage lines up with the time shown in the label.
+     */
+    private static long durationMs(float[] samples, WhisperTranscriptionOptions config) {
+        // Samples are mono at 16 kHz, so sixteen samples make one millisecond.
+        long totalMs = samples.length / 16;
+        long offsetMs = Math.max(0, config.offsetMs);
+        long availableMs = Math.max(0, totalMs - offsetMs);
+        return config.durationMs > 0 ? Math.min(config.durationMs, availableMs) : availableMs;
     }
 
     private static <T> ServerSentEvent<Object> sse(String event, T payload) {

@@ -93,7 +93,9 @@ public class TranscriptionQueueingTest extends BaseIntegrationTest {
                 .startsWith("started:")
                 .contains(MODEL);
         assertThat(events.stream().skip(2))
-                .allSatisfy(event -> assertThat(event).startsWith("segment:"));
+                .allSatisfy(event -> assertThat(event.startsWith("segment:") || event.startsWith("progress:"))
+                        .as("only segment and progress frames follow the started event")
+                        .isTrue());
     }
 
     @Test

@@ -70,7 +70,9 @@ public class TranscriptionController {
      * Accepts multipart form data with an audio file, the model to use and transcription
      * parameters, returns a stream of partial transcription results. The stream contains a
      * {@code waiting} event while the model is in use, a {@code started} event once the model is
-     * acquired, and one {@code segment} event per transcribed segment.
+     * acquired (carrying the audio length it will process), {@code progress} events reporting
+     * the percentage of audio processed so far, and one {@code segment} event per transcribed
+     * segment.
      *
      * @param request the transcription request containing audio file and parameters
      * @return Flux<ServerSentEvent<TranscriptionEvent>> with partial transcription results

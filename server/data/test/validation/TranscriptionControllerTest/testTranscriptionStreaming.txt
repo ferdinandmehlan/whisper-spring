@@ -1,6 +1,9 @@
 // HTTP 200 OK
 event:started
-data: {"model":"ggml-tiny"}
+data: {"model":"ggml-tiny","durationMs":27731}
+
+event:progress
+data: {"progress":0}
 
 event:segment
 data: {"start":0,"end":5040,"text":"Whisper spring is a Java library that integrates the Whisper.CPPE speech-to-extendion in"}
@@ -19,3 +22,6 @@ data: {"start":18720,"end":23760,"text":"The project is structured into three mo
 
 event:segment
 data: {"start":23760,"end":27280,"text":"a server component, supporting a range of deployment scenarios."}
+
+event:progress
+data: {"progress":100}
