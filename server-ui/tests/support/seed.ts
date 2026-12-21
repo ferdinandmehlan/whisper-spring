@@ -17,6 +17,8 @@ export interface SeedRun {
   fileName: string;
   fileSize?: string;
   model?: string;
+  source?: 'file' | 'live';
+  displayName?: string;
   prompt?: string;
   error?: string;
   progress?: number;
@@ -54,6 +56,8 @@ export function seedRuns(page: Page, runs: SeedRun[]): Promise<void> {
     fileName: run.fileName,
     fileSize: run.fileSize ?? '0 B',
     model: run.model ?? 'ggml-tiny',
+    ...(run.source ? { source: run.source } : {}),
+    ...(run.displayName ? { displayName: run.displayName } : {}),
     ...(run.prompt ? { prompt: run.prompt } : {}),
     ...(run.error ? { error: run.error } : {}),
     ...(run.progress != null ? { progress: run.progress } : {}),

@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { LivePage } from './pages/live.page';
 import { holdModel, releaseModel } from './support/model-lease';
+import { HISTORY_KEY } from './support/seed';
 
 /** The model the compose stack mounts at /app/models. */
 const MODEL = 'ggml-tiny';
@@ -152,6 +153,18 @@ test('waiting clears as soon as transcript frames arrive', async ({ page }) => {
   await app.stopRecording.click();
   await expect(app.statusLeft()).toHaveText('idle · /api/live', { timeout: 15_000 });
   await expect(app.error).toHaveCount(0);
+
+  const storedRuns = await page.evaluate((key) => {
+    const stored = localStorage.getItem(key);
+    return stored ? JSON.parse(stored).runs : [];
+  }, HISTORY_KEY);
+  expect(storedRuns).toHaveLength(1);
+  expect(storedRuns[0].source).toBe('live');
+  expect(storedRuns[0].displayName).toBe('Live session');
+  expect(storedRuns[0].segments[0].text).toBe('and so the spring.');
+
+  await page.reload();
+  await expect(app.recentRun('Live session')).toBeVisible();
 });
 
 test('stopping a live session ends it cleanly', async ({ page }) => {

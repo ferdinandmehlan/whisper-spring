@@ -6,13 +6,20 @@ export const BLOCK_SIZE = 4096;
 const STOP_MESSAGE = '{"type":"stop"}';
 
 import { DEFAULT_LIVE_SETTINGS, liveOptions } from '#/lib/live/liveOptions.svelte';
+import { history } from '#/lib/transcriptions/history.svelte';
 import { options } from '#/lib/transcriptions/options.svelte';
+import type { TranscriptionSegment } from '#/lib/transcriptions/transcriptions.svelte';
 
 /** One transcript line. t0/t1 are absolute ms from session start; the sliding engine sends none. */
 interface LiveLine {
   text: string;
   t0: number | null;
   t1: number | null;
+}
+
+function toTranscriptionSegment(line: LiveLine): TranscriptionSegment {
+  const start = line.t0 ?? 0;
+  return { start, end: line.t1 ?? start, text: line.text };
 }
 
 /** Protocol v2: every frame is a JSON envelope with a type field. */
@@ -68,6 +75,7 @@ class LiveState {
   }
 
   #ws: WebSocket | null = null;
+  #runId: string | null = null;
   #audioCtx: AudioContext | null = null;
   #stream: MediaStream | null = null;
   #source: MediaStreamAudioSourceNode | null = null;
@@ -94,6 +102,7 @@ class LiveState {
       return;
     }
 
+    this.#runId = null;
     this.committed = [];
     this.partial = null;
     this.engine = null;
@@ -108,6 +117,15 @@ class LiveState {
 
       this.isConnecting = true;
       this.#ws = new WebSocket(liveUrl(model));
+
+      const run = history.createRun({
+        fileName: 'live-session',
+        displayName: 'Live session',
+        fileSize: '',
+        model,
+        source: 'live'
+      });
+      this.#runId = run.id;
 
       this.#ws.onopen = () => {
         this.isConnecting = false;
@@ -156,26 +174,34 @@ class LiveState {
         switch (control.type) {
           case 'waiting':
             this.waiting = true;
+            if (this.#runId) history.setStatus(this.#runId, 'waiting');
             break;
           case 'started':
             this.waiting = false;
             this.engine = control.engine ?? null;
+            if (this.#runId) history.setStatus(this.#runId, 'transcribing');
             break;
           case 'partial':
             if (typeof control.text === 'string' && control.text) {
               // A transcript frame proves the model is no longer queued behind a holder.
               this.waiting = false;
               this.partial = { text: control.text, t0: control.t0 ?? null, t1: null };
+              if (this.#runId) history.setStatus(this.#runId, 'transcribing');
             }
             break;
           case 'committed':
             if (typeof control.text === 'string' && control.text) {
               this.waiting = false;
               this.partial = null;
-              this.committed = [
-                ...this.committed,
-                { text: control.text, t0: control.t0 ?? null, t1: control.t1 ?? null }
-              ];
+              const line = {
+                text: control.text,
+                t0: control.t0 ?? null,
+                t1: control.t1 ?? null
+              };
+              this.committed = [...this.committed, line];
+              if (this.#runId) {
+                history.appendSegment(this.#runId, toTranscriptionSegment(line));
+              }
             }
             break;
           case 'error':
@@ -212,6 +238,10 @@ class LiveState {
         }
       } else {
         this.error = 'An unexpected error occurred';
+      }
+      if (this.#runId) {
+        history.remove(this.#runId);
+        this.#runId = null;
       }
       this.#stopAudio();
       this.cleanup();
@@ -275,7 +305,24 @@ class LiveState {
       clearTimeout(this.#closeTimer);
       this.#closeTimer = null;
     }
+
+    const finalPartial = this.partial;
     this.#promotePartial();
+
+    const runId = this.#runId;
+    if (runId) {
+      if (finalPartial) {
+        history.appendSegment(runId, toTranscriptionSegment(finalPartial));
+      }
+      const run = history.get(runId);
+      if (run && run.segments.length === 0) {
+        // A session with no transcript is not useful history.
+        history.remove(runId);
+      } else if (run) {
+        history.setStatus(runId, this.error ? 'failed' : 'done', this.error ?? undefined);
+      }
+    }
+    this.#runId = null;
     this.cleanup();
   }
 

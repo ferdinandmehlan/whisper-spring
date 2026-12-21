@@ -13,6 +13,7 @@ import type { TranscriptionSegment } from './transcriptions.svelte';
  */
 
 export type RunStatus = 'waiting' | 'transcribing' | 'done' | 'failed';
+export type RunSource = 'file' | 'live';
 
 export interface TranscriptionRun {
   id: string;
@@ -22,6 +23,8 @@ export interface TranscriptionRun {
   fileName: string;
   fileSize: string;
   model: string;
+  source: RunSource;
+  displayName: string;
   prompt?: string;
   error?: string;
 
@@ -37,6 +40,9 @@ export interface RunMeta {
   fileSize: string;
   model: string;
   prompt?: string;
+  source?: RunSource;
+  displayName?: string;
+  createdAt?: string;
 }
 
 const STORAGE_KEY = 'whisper-spring-transcriptions';
@@ -68,17 +74,25 @@ function load(): { runs: TranscriptionRun[]; swept: boolean } {
     // document, so whatever streamed in before the reload is all there is.
     let swept = false;
     const runs = parsed.runs.map((run) => {
-      if (run.status === 'waiting' || run.status === 'transcribing') {
+      // Version 1 predates live runs and custom display names. Normalize those
+      // fields in memory instead of discarding the existing history.
+      const normalized: TranscriptionRun = {
+        ...run,
+        fileSize: run.fileSize ?? '',
+        source: run.source ?? 'file',
+        displayName: run.displayName ?? run.fileName
+      };
+      if (normalized.status === 'waiting' || normalized.status === 'transcribing') {
         swept = true;
         return {
-          ...run,
+          ...normalized,
           status: 'failed' as const,
           error: INTERRUPTED,
           progress: undefined,
           durationMs: undefined
         };
       }
-      return run;
+      return normalized;
     });
     return { runs, swept };
   } catch {
@@ -155,10 +169,15 @@ class HistoryState {
 
     const run: TranscriptionRun = {
       id: crypto.randomUUID(),
-      createdAt: new Date().toISOString(),
+      createdAt: meta.createdAt ?? new Date().toISOString(),
       status: 'transcribing',
       segments: [],
-      ...meta
+      fileName: meta.fileName,
+      fileSize: meta.fileSize,
+      model: meta.model,
+      prompt: meta.prompt,
+      source: meta.source ?? 'file',
+      displayName: meta.displayName ?? meta.fileName
     };
     this.runs.push(run);
     if (this.runs.length > MAX_RUNS) this.runs.splice(0, this.runs.length - MAX_RUNS);
@@ -201,6 +220,16 @@ class HistoryState {
 
     run.progress = Math.max(0, Math.min(100, Math.round(progress)));
     if (durationMs !== undefined) run.durationMs = durationMs;
+    save($state.snapshot(this.runs));
+  }
+
+  /** Rename the user-visible label without changing the original file name. */
+  renameRun(id: string, displayName: string): void {
+    this.#ensure();
+    const run = this.get(id);
+    const trimmed = displayName.trim();
+    if (!run || !trimmed) return;
+    run.displayName = trimmed;
     save($state.snapshot(this.runs));
   }
 
