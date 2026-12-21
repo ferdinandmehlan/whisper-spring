@@ -83,8 +83,13 @@ export class WorkspacePage {
     return this.leftPane.getByRole('link', { name: new RegExp(escapeRegExp(fileName)) });
   }
 
+  /** The pencil button that renames a saved run. */
+  renameRun(displayName: string): Locator {
+    return this.page.getByRole('button', { name: `Rename ${displayName}` });
+  }
+
   /** The trash button that deletes a saved run. */
-  deleteRun(fileName: string): Locator {
-    return this.page.getByRole('button', { name: `Delete ${fileName}` });
+  deleteRun(displayName: string): Locator {
+    return this.page.getByRole('button', { name: `Delete ${displayName}` });
   }
 }

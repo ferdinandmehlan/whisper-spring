@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { TranscriptionPage } from './pages/transcription.page';
 import { holdModel, releaseModel } from './support/model-lease';
-import { seedRuns } from './support/seed';
+import { HISTORY_KEY, seedRuns } from './support/seed';
 import { stubTranscriptionStream } from './support/stream';
 
 /** The model the compose stack mounts at /app/models. */
@@ -155,6 +155,40 @@ test('a recent run can be deleted from the rail', async ({ page }) => {
 
   await expect(app.recentRun('drop.m4a')).toHaveCount(0);
   await expect(app.recentRun('keep.m4a')).toBeVisible();
+});
+
+test('a recent live run can be renamed from the rail', async ({ page }) => {
+  const app = new TranscriptionPage(page);
+  const id = crypto.randomUUID();
+  await seedRuns(page, [
+    {
+      id,
+      fileName: 'live-session',
+      displayName: 'Live meeting',
+      source: 'live',
+      fileSize: '',
+      segments: [{ start: 0, end: 900, text: 'Hello world.' }]
+    }
+  ]);
+  await app.open();
+
+  await app.recentRun('Live meeting').hover();
+  await app.renameRun('Live meeting').click();
+  const input = app.page.getByRole('textbox', { name: 'Rename Live meeting' });
+  await input.fill('Meeting notes');
+  await input.press('Enter');
+
+  await expect(app.recentRun('Meeting notes')).toBeVisible();
+  await app.recentRun('Meeting notes').click();
+  await expect(app.runTitle).toContainText('Meeting notes');
+  await expect(app.runChips.filter({ hasText: 'live' })).toBeVisible();
+  await expect(app.firstSegment).toHaveText('Hello world.');
+
+  const storedName = await page.evaluate((key) => {
+    const stored = localStorage.getItem(key);
+    return stored ? JSON.parse(stored).runs[0].displayName : null;
+  }, HISTORY_KEY);
+  expect(storedName).toBe('Meeting notes');
 });
 
 test('a saved run renders its segments on its own page', async ({ page }) => {

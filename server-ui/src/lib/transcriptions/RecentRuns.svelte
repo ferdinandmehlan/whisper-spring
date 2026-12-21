@@ -4,7 +4,11 @@
   import Icon from '#/lib/components/Icon.svelte';
   import IconButton from '#/lib/components/IconButton.svelte';
   import { formatDateTime, formatRelative } from '#/lib/components/format';
-  import { history, type RunStatus } from '#/lib/transcriptions/history.svelte';
+  import {
+    history,
+    type RunStatus,
+    type TranscriptionRun
+  } from '#/lib/transcriptions/history.svelte';
 
   /** The rail lists what the browser holds: newest first, a handful of rows. */
   const MAX_RECENT = 10;
@@ -15,7 +19,48 @@
     return parts[0] === 'transcription' && parts[1] ? parts[1] : undefined;
   });
 
-  const isLive = (status: RunStatus) => status === 'transcribing' || status === 'waiting';
+  const isInFlight = (status: RunStatus) => status === 'transcribing' || status === 'waiting';
+
+  let editingId = $state<string | null>(null);
+  let draft = $state('');
+  let renameInput = $state<HTMLInputElement | null>(null);
+
+  $effect(() => {
+    if (editingId && renameInput) {
+      renameInput.focus();
+      renameInput.select();
+    }
+  });
+
+  function startRename(run: TranscriptionRun) {
+    editingId = run.id;
+    draft = run.displayName;
+  }
+
+  function cancelRename() {
+    editingId = null;
+  }
+
+  function saveRename(run: TranscriptionRun) {
+    if (editingId !== run.id) return;
+    const displayName = draft.trim();
+    if (!displayName) {
+      cancelRename();
+      return;
+    }
+    history.renameRun(run.id, displayName);
+    editingId = null;
+  }
+
+  function onRenameKeydown(event: KeyboardEvent, run: TranscriptionRun) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      saveRename(run);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      cancelRename();
+    }
+  }
 </script>
 
 <!-- Past runs of transcription, newest at the top. Only runs the browser
@@ -27,27 +72,51 @@
     <ul class="recent-list app-scroll">
       {#each recent as run (run.id)}
         <li>
-          <a
-            class="item recent-item"
-            class:active={activeRunId === run.id}
-            aria-current={activeRunId === run.id ? 'page' : undefined}
-            href={resolve('/transcription/[id]', { id: run.id })}
-            title={`${run.fileName} · ${formatDateTime(run.createdAt)}`}
-          >
-            <Icon name="transcribe" size={15} />
-            <span class="label">{run.fileName}</span>
-            <span class="time app-mono" class:live={isLive(run.status)}>
-              {formatRelative(run.createdAt)}
-            </span>
-          </a>
-          <IconButton
-            class="delete"
-            aria-label={`Delete ${run.fileName}`}
-            title={`Delete ${run.fileName}`}
-            onclick={() => history.remove(run.id)}
-          >
-            <Icon name="trash" size={12} />
-          </IconButton>
+          {#if editingId === run.id}
+            <div class="rename">
+              <input
+                class="rename-input"
+                bind:this={renameInput}
+                bind:value={draft}
+                aria-label={`Rename ${run.displayName}`}
+                title="Enter to save, Escape to cancel"
+                onkeydown={(event) => onRenameKeydown(event, run)}
+                onblur={() => saveRename(run)}
+              />
+            </div>
+          {:else}
+            <a
+              class="item recent-item"
+              class:active={activeRunId === run.id}
+              aria-current={activeRunId === run.id ? 'page' : undefined}
+              href={resolve('/transcription/[id]', { id: run.id })}
+              title={`${run.displayName} · ${formatDateTime(run.createdAt)}`}
+            >
+              <Icon name={run.source === 'live' ? 'mic' : 'transcribe'} size={15} />
+              <span class="label">{run.displayName}</span>
+              <span class="time app-mono" class:live={isInFlight(run.status)}>
+                {formatRelative(run.createdAt)}
+              </span>
+            </a>
+            <div class="tools">
+              <IconButton
+                class="edit"
+                aria-label={`Rename ${run.displayName}`}
+                title={`Rename ${run.displayName}`}
+                onclick={() => startRename(run)}
+              >
+                <Icon name="edit" size={12} />
+              </IconButton>
+              <IconButton
+                class="delete"
+                aria-label={`Delete ${run.displayName}`}
+                title={`Delete ${run.displayName}`}
+                onclick={() => history.remove(run.id)}
+              >
+                <Icon name="trash" size={12} />
+              </IconButton>
+            </div>
+          {/if}
         </li>
       {/each}
     </ul>
@@ -165,40 +234,58 @@
     }
   }
 
-  /* Bare trash that swaps in for the date once the row is hovered or
-     focused: same spot, same size class, no layout shift — just an icon,
-     like every other icon button around here. The 8px right offset keeps
-     it flush with the date's right edge (and the nav's kbd). */
-  li :global(.delete) {
+  /* Hover/focus tools replace the date without shifting the row. Both
+     buttons remain keyboard accessible through focus-within. */
+  .tools {
     position: absolute;
     top: 50%;
     right: 8px;
     transform: translateY(-50%);
-    width: 22px;
-    height: 22px;
+    display: flex;
+    gap: 2px;
     opacity: 0;
     pointer-events: none;
-    transition:
-      opacity var(--app-dur) var(--app-ease),
-      background-color var(--app-dur) var(--app-ease),
-      color var(--app-dur) var(--app-ease),
-      border-color var(--app-dur) var(--app-ease);
+    transition: opacity var(--app-dur) var(--app-ease);
   }
 
-  /* The date yields its place instead of sitting under the trash. */
+  li:hover .tools,
+  li:focus-within .tools {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
   li:hover .time,
   li:focus-within .time {
     opacity: 0;
   }
 
-  li:hover :global(.delete),
-  li:focus-within :global(.delete) {
-    opacity: 1;
-    pointer-events: auto;
+  li:hover .label,
+  li:focus-within .label {
+    padding-right: 60px;
   }
 
   li :global(.delete:hover) {
     color: var(--app-danger);
+  }
+
+  .rename {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    align-items: center;
+    padding: 0 8px;
+  }
+
+  .rename-input {
+    width: 100%;
+    height: 28px;
+    padding: 0 8px;
+    font-family: var(--app-font);
+    font-size: var(--app-fs-md);
+    color: var(--app-text);
+    background: var(--app-pane-alt);
+    border: 1px solid var(--app-control-line);
+    border-radius: var(--app-radius-sm);
   }
 
   @media (max-width: 1024px) {

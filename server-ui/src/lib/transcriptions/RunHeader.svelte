@@ -13,9 +13,13 @@
   <div class="run-head">
     <div class="run-title">
       <span class="app-eyebrow">run</span>
-      <span class="file">{run.fileName}</span>
+      <span class="file">{run.displayName}</span>
       <span class="app-chip">{formatDateTime(run.createdAt)}</span>
-      <span class="app-chip">{run.fileSize}</span>
+      {#if run.fileSize}
+        <span class="app-chip">{run.fileSize}</span>
+      {:else if run.source === 'live'}
+        <span class="app-chip">live</span>
+      {/if}
       <span class="app-chip">{run.model}</span>
       {#if run.status === 'waiting'}
         <span class="app-chip">waiting for model</span>

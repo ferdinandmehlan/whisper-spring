@@ -19,7 +19,7 @@
   <div
     class="bar"
     role="progressbar"
-    aria-label={`Transcription progress of ${run.fileName}`}
+    aria-label={`Transcription progress of ${run.displayName}`}
     aria-valuemin={0}
     aria-valuemax={100}
     aria-valuenow={percent}

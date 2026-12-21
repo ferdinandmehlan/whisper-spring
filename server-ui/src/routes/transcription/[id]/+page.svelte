@@ -31,7 +31,7 @@
 {/snippet}
 
 <WorkArea
-  crumb={run ? ['transcription', run.fileName] : 'transcription'}
+  crumb={run ? ['transcription', run.displayName] : 'transcription'}
   {statusLeft}
   {statusRight}
 >
@@ -42,7 +42,7 @@
       <div class="fixed">
         <RunHeader {run} />
 
-        {#if run.status === 'transcribing'}
+        {#if run.status === 'transcribing' && run.source === 'file'}
           <RunProgress {run} />
         {/if}
 
