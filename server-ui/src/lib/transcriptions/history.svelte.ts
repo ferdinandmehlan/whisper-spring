@@ -24,6 +24,12 @@ export interface TranscriptionRun {
   model: string;
   prompt?: string;
   error?: string;
+
+  /** The share of the audio processed so far, 0 to 100; transient, only while transcribing. */
+  progress?: number;
+
+  /** The length of the audio being processed in milliseconds; transient, like progress. */
+  durationMs?: number;
 }
 
 export interface RunMeta {
@@ -64,7 +70,13 @@ function load(): { runs: TranscriptionRun[]; swept: boolean } {
     const runs = parsed.runs.map((run) => {
       if (run.status === 'waiting' || run.status === 'transcribing') {
         swept = true;
-        return { ...run, status: 'failed' as const, error: INTERRUPTED };
+        return {
+          ...run,
+          status: 'failed' as const,
+          error: INTERRUPTED,
+          progress: undefined,
+          durationMs: undefined
+        };
       }
       return run;
     });
@@ -169,6 +181,26 @@ class HistoryState {
 
     run.status = status;
     run.error = status === 'failed' ? (error ?? 'The transcription failed.') : undefined;
+    if (status === 'done' || status === 'failed') {
+      // Progress belongs to a run in flight; a finished one keeps no bar.
+      run.progress = undefined;
+      run.durationMs = undefined;
+    }
+    save($state.snapshot(this.runs));
+  }
+
+  /**
+   * Record how far a running transcription has got. The percentage is
+   * clamped to a whole number, and the audio length it belongs to rides
+   * along when the started event reports it. Runs that finished or failed
+   * keep no progress.
+   */
+  setProgress(id: string, progress: number, durationMs?: number): void {
+    const run = this.get(id);
+    if (!run || run.status === 'done' || run.status === 'failed') return;
+
+    run.progress = Math.max(0, Math.min(100, Math.round(progress)));
+    if (durationMs !== undefined) run.durationMs = durationMs;
     save($state.snapshot(this.runs));
   }
 

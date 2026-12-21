@@ -95,7 +95,11 @@ class TranscriptionState {
     try {
       await streamTranscription(request, {
         onWaiting: () => history.setStatus(id, 'waiting'),
-        onStarted: () => history.setStatus(id, 'transcribing'),
+        onStarted: (_model, durationMs) => {
+          history.setStatus(id, 'transcribing');
+          history.setProgress(id, 0, durationMs);
+        },
+        onProgress: (progress) => history.setProgress(id, progress),
         onSegment: (segment) => history.appendSegment(id, segment)
       });
       history.setStatus(id, 'done');
@@ -160,7 +164,8 @@ function toFormData(request: TranscriptionRequest): FormData {
 interface StreamHandlers {
   onSegment: (segment: TranscriptionSegment) => void;
   onWaiting?: (model: string) => void;
-  onStarted?: (model: string) => void;
+  onStarted?: (model: string, durationMs?: number) => void;
+  onProgress?: (progress: number) => void;
 }
 
 /**
@@ -168,9 +173,11 @@ interface StreamHandlers {
  *
  * The body is a sequence of SSE frames: `event:<name>` lines each followed by
  * one `data: {...}` line. A `waiting` frame says the model is in use, `started`
- * that the request holds the model, then one `segment` frame per transcribed
- * segment. Chunks arrive split at arbitrary points, so partial frames are
- * buffered until a complete line to parse falls out of the stream.
+ * that the request holds the model and how much audio it will process,
+ * `progress` frames reporting the percentage processed so far, and one
+ * `segment` frame per transcribed segment. Chunks arrive split at arbitrary
+ * points, so partial frames are buffered until a complete line to parse falls
+ * out of the stream.
  */
 async function streamTranscription(
   request: TranscriptionRequest,
@@ -195,7 +202,10 @@ async function streamTranscription(
     } else if (event === 'waiting') {
       handlers.onWaiting?.((JSON.parse(frame) as { model: string }).model);
     } else if (event === 'started') {
-      handlers.onStarted?.((JSON.parse(frame) as { model: string }).model);
+      const started = JSON.parse(frame) as { model: string; durationMs?: number };
+      handlers.onStarted?.(started.model, started.durationMs);
+    } else if (event === 'progress') {
+      handlers.onProgress?.((JSON.parse(frame) as { progress: number }).progress);
     }
   };
 

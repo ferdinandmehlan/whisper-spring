@@ -9,6 +9,7 @@
   import { formatClock } from '#/lib/components/format';
   import { history } from '#/lib/transcriptions/history.svelte';
   import RunHeader from '#/lib/transcriptions/RunHeader.svelte';
+  import RunProgress from '#/lib/transcriptions/RunProgress.svelte';
   import SegmentList from '#/lib/transcriptions/SegmentList.svelte';
   import OptionsSection from '#/lib/transcriptions/OptionsSection.svelte';
 
@@ -37,6 +38,10 @@
   {#if run}
     <div class="stage">
       <RunHeader {run} />
+
+      {#if run.status === 'transcribing'}
+        <RunProgress {run} />
+      {/if}
 
       {#if run.status === 'failed'}
         <div class="error" role="alert">

@@ -37,6 +37,9 @@ export class TranscriptionPage extends WorkspacePage {
   readonly waitingChip: Locator;
   readonly waitingForModel: Locator;
   readonly waitingForSegment: Locator;
+  readonly runProgress: Locator;
+  readonly progressBar: Locator;
+  readonly progressLabel: Locator;
   readonly runError: Locator;
   readonly includeTimestamps: Locator;
   readonly copyTranscript: Locator;
@@ -78,6 +81,9 @@ export class TranscriptionPage extends WorkspacePage {
     this.waitingChip = p.locator('.app-chip').filter({ hasText: 'waiting for model' });
     this.waitingForModel = p.getByText('waiting for a free model…');
     this.waitingForSegment = p.getByText('waiting for the first segment…');
+    this.runProgress = p.locator('.run-progress');
+    this.progressBar = this.runProgress.getByRole('progressbar');
+    this.progressLabel = this.runProgress.locator('.label');
     this.runError = p.getByRole('alert');
     this.includeTimestamps = p.getByRole('button', { name: 'Include timestamps' });
     this.copyTranscript = p.getByRole('button', { name: 'Copy transcript' });

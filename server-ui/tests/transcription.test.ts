@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { TranscriptionPage } from './pages/transcription.page';
 import { holdModel, releaseModel } from './support/model-lease';
 import { seedRuns } from './support/seed';
+import { stubTranscriptionStream } from './support/stream';
 
 /** The model the compose stack mounts at /app/models. */
 const MODEL = 'ggml-tiny';
@@ -178,6 +179,8 @@ test('a saved run renders its segments on its own page', async ({ page }) => {
   await expect(app.runChips.filter({ hasText: MODEL })).toBeVisible();
   await expect(app.segments).toHaveCount(2);
   await expect(app.firstSegment).toHaveText('Hello world.');
+  // A finished run shows no progress bar.
+  await expect(app.runProgress).toHaveCount(0);
 });
 
 test('timestamps appear on demand for a finished run', async ({ page }) => {
@@ -224,6 +227,8 @@ test('a run interrupted mid-stream is marked failed on the next visit', async ({
       id,
       fileName: 'sample.m4a',
       status: 'transcribing',
+      progress: 35,
+      durationMs: 60_000,
       segments: [{ start: 0, end: 900, text: 'Partial.' }]
     }
   ]);
@@ -235,6 +240,50 @@ test('a run interrupted mid-stream is marked failed on the next visit', async ({
   );
   // What streamed in before the reload is kept.
   await expect(app.firstSegment).toHaveText('Partial.');
+  // The sweep drops the progress of a run that never finished.
+  await expect(app.runProgress).toHaveCount(0);
+});
+
+/* ---------------------------------------------------------------------------
+ * Progress
+ * ------------------------------------------------------------------------- */
+
+test('a running transcription shows its progress bar and processed time', async ({ page }) => {
+  const app = new TranscriptionPage(page);
+  const stream = await stubTranscriptionStream(page);
+  await app.open();
+  await app.attachAudio(AUDIO);
+  await app.selectModel(MODEL);
+
+  await app.transcribe.click();
+  await expect(page).toHaveURL(/\/transcription\/[0-9a-f-]{36}$/);
+
+  await stream.send('started', { model: MODEL, durationMs: 60_000 });
+  await stream.send('progress', { progress: 35 });
+
+  await expect(app.progressBar).toHaveAttribute('aria-valuenow', '35');
+  await expect(app.progressLabel).toHaveText('Transcribing… 35% · 00:21 / 01:00');
+
+  // Finishing the stream drops the bar: a done run keeps no progress.
+  await stream.close();
+  await expect(app.runProgress).toHaveCount(0);
+});
+
+test('progress shows a plain percentage when the audio length is unknown', async ({ page }) => {
+  const app = new TranscriptionPage(page);
+  const stream = await stubTranscriptionStream(page);
+  await app.open();
+  await app.attachAudio(AUDIO);
+  await app.selectModel(MODEL);
+
+  await app.transcribe.click();
+  await expect(page).toHaveURL(/\/transcription\/[0-9a-f-]{36}$/);
+
+  await stream.send('started', { model: MODEL });
+  await stream.send('progress', { progress: 35 });
+
+  await expect(app.progressBar).toHaveAttribute('aria-valuenow', '35');
+  await expect(app.progressLabel).toHaveText('Transcribing… 35%');
 });
 
 /* ---------------------------------------------------------------------------
