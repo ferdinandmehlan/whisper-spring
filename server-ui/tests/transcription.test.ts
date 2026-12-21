@@ -286,6 +286,42 @@ test('progress shows a plain percentage when the audio length is unknown', async
   await expect(app.progressLabel).toHaveText('Transcribing… 35%');
 });
 
+test('the transcript follows the newest segment until the reader scrolls up', async ({ page }) => {
+  const app = new TranscriptionPage(page);
+  const stream = await stubTranscriptionStream(page);
+  await app.open();
+  await app.attachAudio(AUDIO);
+  await app.selectModel(MODEL);
+
+  await app.transcribe.click();
+  await expect(page).toHaveURL(/\/transcription\/[0-9a-f-]{36}$/);
+  await stream.send('started', { model: MODEL, durationMs: 60_000 });
+
+  // Enough segments to overflow the pane and force real scrolling.
+  for (let i = 0; i < 40; i += 1) {
+    await stream.send('segment', {
+      start: i * 1000,
+      end: i * 1000 + 900,
+      text: `Line number ${i}`
+    });
+  }
+
+  // Pinned to the bottom: the newest segment stays in view while the run
+  // header keeps its place at the top of the page.
+  await expect(app.segments.last()).toBeInViewport();
+  await expect(app.runTitle).toBeVisible();
+
+  // Scrolling up detaches the view: later segments must not drag it back.
+  await app.segmentsPane.evaluate((el) => {
+    el.scrollTop = 0;
+    el.dispatchEvent(new Event('scroll'));
+  });
+  await stream.send('segment', { start: 40_000, end: 40_900, text: 'Line number 40' });
+  await expect(app.segments.last()).not.toBeInViewport();
+
+  await stream.close();
+});
+
 /* ---------------------------------------------------------------------------
  * The real thing
  * ------------------------------------------------------------------------- */

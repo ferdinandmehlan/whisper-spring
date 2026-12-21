@@ -44,6 +44,7 @@ export class TranscriptionPage extends WorkspacePage {
   readonly includeTimestamps: Locator;
   readonly copyTranscript: Locator;
   readonly downloadTranscript: Locator;
+  readonly segmentsPane: Locator;
   readonly segments: Locator;
   readonly firstSegment: Locator;
   readonly timestamps: Locator;
@@ -88,6 +89,7 @@ export class TranscriptionPage extends WorkspacePage {
     this.includeTimestamps = p.getByRole('button', { name: 'Include timestamps' });
     this.copyTranscript = p.getByRole('button', { name: 'Copy transcript' });
     this.downloadTranscript = p.getByRole('button', { name: 'Download transcript' });
+    this.segmentsPane = p.locator('.segments');
     this.segments = p.locator('.segment');
     this.firstSegment = p.locator('.segment .text').first();
     this.timestamps = p.locator('.segment .ts');

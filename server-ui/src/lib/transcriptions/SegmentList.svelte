@@ -5,30 +5,60 @@
   import type { TranscriptionSegment } from '#/lib/transcriptions/transcriptions.svelte';
 
   let { segments, status }: { segments: TranscriptionSegment[]; status: RunStatus } = $props();
+
+  let scroller: HTMLDivElement;
+  /* True while the user is at (or within a few pixels of) the bottom, so new
+     segments follow along; scrolling up to read older ones detaches the view. */
+  let pinnedToBottom = $state(true);
+
+  function onScroll() {
+    if (!scroller) return;
+    pinnedToBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 24;
+  }
+
+  /* Segments stream in while a run transcribes: whenever one arrives, anchor
+     the newest to the bottom — but only when the reader has not scrolled up
+     to look at older ones. Same contract as the live transcript. */
+  $effect(() => {
+    if (pinnedToBottom && segments.length > 0 && scroller) {
+      scroller.scrollTop = scroller.scrollHeight;
+    }
+  });
 </script>
 
-{#if segments.length}
-  <div class="segments" class:stamped={options.settings.includeTimestamps}>
-    {#each segments as segment, index (index)}
-      <article class="segment">
-        {#if options.settings.includeTimestamps}
-          <span class="ts app-mono">{formatClock(segment.start)}</span>
-        {/if}
-        <p class="text">{segment.text.trim()}</p>
-      </article>
-    {/each}
-  </div>
-{:else if status === 'waiting'}
-  <p class="waiting app-mono">waiting for a free model…</p>
-{:else if status === 'transcribing'}
-  <p class="waiting app-mono">waiting for the first segment…</p>
-{/if}
+<div class="segments app-scroll" bind:this={scroller} onscroll={onScroll}>
+  {#if segments.length}
+    <div class="list" class:stamped={options.settings.includeTimestamps}>
+      {#each segments as segment, index (index)}
+        <article class="segment">
+          {#if options.settings.includeTimestamps}
+            <span class="ts app-mono">{formatClock(segment.start)}</span>
+          {/if}
+          <p class="text">{segment.text.trim()}</p>
+        </article>
+      {/each}
+    </div>
+  {:else if status === 'waiting'}
+    <p class="waiting app-mono">waiting for a free model…</p>
+  {:else if status === 'transcribing'}
+    <p class="waiting app-mono">waiting for the first segment…</p>
+  {/if}
+</div>
 
 <style>
+  /* The only scroll box on the run page: the run header, progress bar and
+     error stay fixed above it, and the padding keeps the newest segment off
+     the floor. */
   .segments {
+    flex: 1;
+    min-height: 0;
+    padding-bottom: 24px;
+    border-top: 1px solid var(--app-line);
+  }
+
+  .list {
     display: flex;
     flex-direction: column;
-    border-top: 1px solid var(--app-line);
   }
 
   .segment {
@@ -44,7 +74,7 @@
     background: var(--app-hover);
   }
 
-  .segments.stamped .segment {
+  .list.stamped .segment {
     grid-template-columns: 56px minmax(0, 1fr);
   }
 
