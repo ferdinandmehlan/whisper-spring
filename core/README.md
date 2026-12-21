@@ -32,7 +32,7 @@ Add the dependency to your `build.gradle.kts`:
 
 ```gradle
 dependencies {
-    implementation("io.github.ferdinandmehlan:whisper-spring:0.3.0")
+    implementation("io.github.ferdinandmehlan:whisper-spring:0.3.1")
 }
 ```
 
@@ -42,7 +42,7 @@ Or for Maven:
 <dependency>
     <groupId>io.github.ferdinandmehlan</groupId>
     <artifactId>whisper-spring</artifactId>
-    <version>0.3.0</version>
+    <version>0.3.1</version>
 </dependency>
 ```
 

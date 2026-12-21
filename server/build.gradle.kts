@@ -93,20 +93,6 @@ dockerCompose {
         buildAdditionalArgs =
             listOf("--build-arg", "CMAKE_CUDA_ARCHITECTURES=${project.findProperty("CUDA_ARCHITECTURES") ?: "75;86"}")
     }
-
-    // The Playwright suite runs against a variant stack layered with
-    // compose-e2e.yaml, whose local model fixture keeps the download tests
-    // small, deterministic and offline.
-    val e2e = nested("e2e")
-    e2e.useComposeFiles =
-        if (project.hasProperty("cuda")) {
-            listOf("../compose-cuda.yaml", "../compose-e2e.yaml")
-        } else {
-            listOf("../compose.yaml", "../compose-e2e.yaml")
-        }
-    e2e.environment.put("TAG", project.findProperty("TAG") ?: (if (project.hasProperty("cuda")) "dev-cuda" else "dev"))
 }
 
-listOf("composeBuild", "e2eComposeBuild").forEach {
-    tasks.named(it) { dependsOn("bootJar") }
-}
+tasks.named("composeBuild").configure { dependsOn("bootJar") }
