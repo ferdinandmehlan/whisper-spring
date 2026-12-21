@@ -111,6 +111,7 @@ jobs:
         with:
           context: .
           file: ${{ matrix.flavor == '-cuda' && 'server/Containerfile.cuda' || 'server/Containerfile' }}
+          build-args: ${{ matrix.flavor == '-cuda' && 'CMAKE_CUDA_ARCHITECTURES=75;86' || '' }}
           push: true
           tags: |
             ghcr.io/${{ github.repository_owner }}/whisper-spring-server:${{ steps.version.outputs.version }}${{ matrix.flavor }}
