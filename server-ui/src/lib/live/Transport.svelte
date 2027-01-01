@@ -1,6 +1,19 @@
 <script lang="ts">
+  import { goto } from '$app/navigation';
+  import { resolve } from '$app/paths';
   import Icon from '#/lib/components/Icon.svelte';
   import { live } from '#/lib/live/live.svelte.js';
+
+  async function handleToggle() {
+    if (live.isRecording || live.isConnecting) {
+      live.stop();
+      return;
+    }
+    const runId = await live.start();
+    if (runId) {
+      await goto(resolve('/live/[id]', { id: runId }));
+    }
+  }
 </script>
 
 <div class="transport">
@@ -10,7 +23,7 @@
     aria-label={live.isRecording ? 'Stop recording' : 'Start recording'}
     title={live.isRecording ? 'Stop recording' : 'Start recording'}
     disabled={live.isConnecting}
-    onclick={() => live.toggle()}
+    onclick={handleToggle}
   >
     {#if live.isRecording}
       <span class="square"></span>

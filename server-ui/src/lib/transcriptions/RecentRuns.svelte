@@ -16,7 +16,9 @@
 
   const activeRunId = $derived.by(() => {
     const parts = page.url.pathname.split('/').filter(Boolean);
-    return parts[0] === 'transcription' && parts[1] ? parts[1] : undefined;
+    if (!parts[1]) return undefined;
+    if (parts[0] === 'transcription' || parts[0] === 'live') return parts[1];
+    return undefined;
   });
 
   const isInFlight = (status: RunStatus) => status === 'transcribing' || status === 'waiting';
@@ -89,7 +91,9 @@
               class="item recent-item"
               class:active={activeRunId === run.id}
               aria-current={activeRunId === run.id ? 'page' : undefined}
-              href={resolve('/transcription/[id]', { id: run.id })}
+              href={run.source === 'live'
+                ? resolve('/live/[id]', { id: run.id })
+                : resolve('/transcription/[id]', { id: run.id })}
               title={`${run.displayName} · ${formatDateTime(run.createdAt)}`}
             >
               <Icon name={run.source === 'live' ? 'mic' : 'transcribe'} size={15} />

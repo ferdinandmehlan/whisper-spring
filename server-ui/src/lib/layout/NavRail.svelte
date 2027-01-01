@@ -17,7 +17,7 @@
   const VIEW_ORDER = Object.keys(VIEWS) as View[];
 
   export function viewFromPath(pathname: string): View {
-    const segment = pathname.split('/').filter(Boolean).at(-1);
+    const segment = pathname.split('/').filter(Boolean)[0];
     return VIEW_ORDER.find((view) => view === segment) ?? 'transcription';
   }
 

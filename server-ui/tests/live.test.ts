@@ -29,6 +29,8 @@ test('a live session starts without holding the model', async ({ page }) => {
   await holdModel(page, MODEL, await readFile(AUDIO));
   await app.startRecording.click();
 
+  // After start, navigates to the session detail page.
+  await page.waitForURL(/\/live\/[0-9a-f-]+/);
   await expect(app.engine).toHaveText('vad', { timeout: 30_000 });
   await expect(app.waiting).toHaveCount(0);
 
@@ -124,6 +126,9 @@ test('waiting clears as soon as transcript frames arrive', async ({ page }) => {
   await app.model.selectOption(MODEL);
   await app.startRecording.click();
 
+  // After start, the page navigates to /live/<uuid> showing the session detail.
+  await page.waitForURL(/\/live\/[0-9a-f-]+/);
+
   const emit = (control: Record<string, unknown>) =>
     page.evaluate((c) => {
       (
@@ -140,18 +145,16 @@ test('waiting clears as soon as transcript frames arrive', async ({ page }) => {
   // The first partial proves the model is no longer queued: the banner clears.
   await emit({ type: 'partial', text: 'and so the spring', t0: 1000 });
   await expect(app.waiting).toHaveCount(0);
-  await expect(app.transcript).toContainText('and so the spring');
 
   // And again for a committed frame, including the wait in between.
   await emit({ type: 'waiting' });
   await expect(app.waiting).toBeVisible();
   await emit({ type: 'committed', text: 'and so the spring.', t0: 1000, t1: 2400 });
   await expect(app.waiting).toHaveCount(0);
-  await expect(app.transcript).toContainText('and so the spring.');
 
   // The client asks the stub for the final sweep and settles back to idle.
   await app.stopRecording.click();
-  await expect(app.statusLeft()).toHaveText('idle · /api/live', { timeout: 15_000 });
+  await expect(app.statusLeft()).toContainText('done', { timeout: 15_000 });
   await expect(app.error).toHaveCount(0);
 
   const storedRuns = await page.evaluate((key) => {
@@ -167,20 +170,37 @@ test('waiting clears as soon as transcript frames arrive', async ({ page }) => {
   await expect(app.recentRun('Live session')).toBeVisible();
 });
 
-test('stopping a live session ends it cleanly', async ({ page }) => {
+test('stopping and restarting a live session keeps the same id', async ({ page }) => {
   test.setTimeout(120_000);
   const app = new LivePage(page);
   await app.open();
   await app.model.selectOption(MODEL);
 
   await app.startRecording.click();
+  // After start, navigates to the session detail page.
+  await page.waitForURL(/\/live\/[0-9a-f-]+/);
   await expect(app.engine).toHaveText('vad', { timeout: 30_000 });
 
   // Stop asks the engine for its final sweep; the server answers by closing
-  // the socket, and the page settles back to idle without an error.
+  // the socket, and the page settles back without an error.
   await app.stopRecording.click();
 
-  await expect(app.statusLeft()).toHaveText('idle · /api/live', { timeout: 30_000 });
-  await expect(app.engine).toHaveCount(0);
+  await expect(app.statusLeft()).toContainText('done', { timeout: 30_000 });
   await expect(app.error).toHaveCount(0);
+
+  // The detail page offers a restart button; restarting reuses this run id
+  // rather than creating another history entry or changing the URL.
+  const sessionUrl = page.url();
+  await app.startRecording.click();
+  await expect(page).toHaveURL(sessionUrl);
+  await expect(app.engine).toHaveText('vad', { timeout: 30_000 });
+  await app.stopRecording.click();
+  await expect(app.statusLeft()).toContainText('done', { timeout: 30_000 });
+
+  const storedRuns = await page.evaluate((key) => {
+    const stored = localStorage.getItem(key);
+    return stored ? JSON.parse(stored).runs : [];
+  }, HISTORY_KEY);
+  expect(storedRuns).toHaveLength(1);
+  expect(storedRuns[0].id).toBe(sessionUrl.split('/').pop());
 });

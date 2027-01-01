@@ -59,6 +59,9 @@ class LiveState {
   error = $state<string | null>(null);
   elapsedMs = $state(0);
 
+  /** The id of the run this session writes to, so pages can link to it. */
+  runId = $state<string | null>(null);
+
   get segments(): number {
     return this.committed.length;
   }
@@ -85,24 +88,32 @@ class LiveState {
   #ticker: ReturnType<typeof setInterval> | null = null;
   #closeTimer: ReturnType<typeof setTimeout> | null = null;
 
-  async toggle() {
+  async toggle(runId?: string) {
     if (this.isRecording || this.isConnecting) {
       this.stop();
     } else {
-      await this.start();
+      await this.start(runId);
     }
   }
 
-  async start() {
+  /** Start a new session, or restart an existing live run under the same id. */
+  async start(runId?: string): Promise<string | null> {
     this.error = null;
 
     const model = options.settings.model;
     if (!model) {
       this.error = 'Select a model first — every live session must name one.';
-      return;
+      return null;
+    }
+
+    const existingRun = runId ? history.get(runId) : null;
+    if (runId && (!existingRun || existingRun.source !== 'live')) {
+      this.error = "This live session is not in this browser's history.";
+      return null;
     }
 
     this.#runId = null;
+    this.runId = null;
     this.committed = [];
     this.partial = null;
     this.engine = null;
@@ -118,14 +129,19 @@ class LiveState {
       this.isConnecting = true;
       this.#ws = new WebSocket(liveUrl(model));
 
-      const run = history.createRun({
-        fileName: 'live-session',
-        displayName: 'Live session',
-        fileSize: '',
-        model,
-        source: 'live'
-      });
+      const run =
+        existingRun ??
+        history.createRun({
+          fileName: 'live-session',
+          displayName: 'Live session',
+          fileSize: '',
+          model,
+          source: 'live'
+        });
       this.#runId = run.id;
+      this.runId = run.id;
+      // Reopened runs may already be done; make sure new segments can be appended.
+      history.setStatus(run.id, 'transcribing');
 
       this.#ws.onopen = () => {
         this.isConnecting = false;
@@ -239,13 +255,25 @@ class LiveState {
       } else {
         this.error = 'An unexpected error occurred';
       }
+      if (existingRun) {
+        // Restarting an existing run must not delete its previous transcript.
+        history.setStatus(
+          existingRun.id,
+          'failed',
+          this.error ?? 'The live session failed to start.'
+        );
+      }
       if (this.#runId) {
-        history.remove(this.#runId);
+        if (!existingRun) history.remove(this.#runId);
         this.#runId = null;
+        this.runId = null;
       }
       this.#stopAudio();
       this.cleanup();
+      return null;
     }
+
+    return this.#runId;
   }
 
   stop() {
@@ -315,14 +343,14 @@ class LiveState {
         history.appendSegment(runId, toTranscriptionSegment(finalPartial));
       }
       const run = history.get(runId);
-      if (run && run.segments.length === 0) {
-        // A session with no transcript is not useful history.
-        history.remove(runId);
-      } else if (run) {
+      if (run) {
+        // Keep even an empty session: its /live/[id] page must be able to
+        // restart the same run instead of leaving a missing-history page.
         history.setStatus(runId, this.error ? 'failed' : 'done', this.error ?? undefined);
       }
     }
     this.#runId = null;
+    this.runId = null;
     this.cleanup();
   }
 
