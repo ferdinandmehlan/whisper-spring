@@ -69,8 +69,7 @@
 
   {#snippet itemLink(item: RailItem)}
     <a
-      class="item"
-      class:active={active === item.id}
+      class={['item', { active: active === item.id }]}
       aria-current={active === item.id ? 'page' : undefined}
       aria-keyshortcuts={item.key}
       href={item.href}

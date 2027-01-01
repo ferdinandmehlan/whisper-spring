@@ -34,7 +34,7 @@
   <ul class="list" aria-label="downloadable models">
     {#each models.available as model (model.id)}
       {@const inFlight = model.download != null}
-      <li class="row" class:downloading={inFlight}>
+      <li class={['row', { downloading: inFlight }]}>
         <div class="col-name">
           <span class="row-title">
             <span class="name app-mono">{model.id}</span>
