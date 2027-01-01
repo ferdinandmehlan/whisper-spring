@@ -15,7 +15,9 @@ public class ContainerStartupTest extends BaseContainerTest {
             new SimpleRegexReplacement("\\d+ ms", "[TIME] ms"),
             new SimpleRegexReplacement("in \\d+\\.\\d+ seconds", "in [TIME] seconds"),
             new SimpleRegexReplacement("\\(process running for \\d+\\.\\d+\\)", "(process running for [TIME])"),
-            new SimpleRegexReplacement("nio-8080-exec-\\d+", "nio-8080-exec-N"));
+            new SimpleRegexReplacement("nio-8080-exec-\\d+", "nio-8080-exec-N"),
+            new SimpleRegexReplacement("spring-boot \\d+\\.\\d+\\.\\d+", "spring-boot [VERSION]"),
+            new SimpleRegexReplacement("Apache Tomcat/\\d+\\.\\d+\\.\\d+", "Apache Tomcat/[VERSION]"));
 
     private static final String STARTED_MARKER = "Started WhisperSpringServerApplication in";
 
