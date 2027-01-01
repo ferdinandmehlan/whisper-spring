@@ -10,8 +10,7 @@
 </script>
 
 <button
-  class="switch"
-  class:disabled
+  class={['switch', { disabled }]}
   aria-pressed={pressed}
   aria-label={label}
   {disabled}

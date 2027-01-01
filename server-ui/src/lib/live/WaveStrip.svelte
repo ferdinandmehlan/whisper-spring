@@ -12,7 +12,7 @@
 
 <div class="wave" aria-hidden="true">
   {#each bars as height, index (index)}
-    <span class="bar" class:live={height > 2} style={`height:${Math.max(2, height)}%`}></span>
+    <span class={['bar', { live: height > 2 }]} style={`height:${Math.max(2, height)}%`}></span>
   {/each}
 </div>
 

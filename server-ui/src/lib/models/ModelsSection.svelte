@@ -3,6 +3,9 @@
   import { models } from '#/lib/models/models.svelte';
 
   let { modelCount }: { modelCount: number } = $props();
+
+  const transfer = $derived(models.inFlight?.download);
+  const total = $derived(transfer?.bytesTotal ?? models.inFlight?.sizeBytes);
 </script>
 
 <section class="app-block" role="group" aria-labelledby="models-active">
@@ -56,8 +59,6 @@
       <dd class="app-mono">{formatBytes(models.totalBytes)}</dd>
     </div>
     {#if models.inFlight}
-      {@const transfer = models.inFlight.download}
-      {@const total = transfer?.bytesTotal ?? models.inFlight.sizeBytes}
       <div class="app-kv-row">
         <dt>downloading</dt>
         <dd class="app-mono">

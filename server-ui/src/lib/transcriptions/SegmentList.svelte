@@ -28,7 +28,7 @@
 
 <div class="segments app-scroll" bind:this={scroller} onscroll={onScroll}>
   {#if segments.length}
-    <div class="list" class:stamped={options.settings.includeTimestamps}>
+    <div class={['list', { stamped: options.settings.includeTimestamps }]}>
       {#each segments as segment, index (index)}
         <article class="segment">
           {#if options.settings.includeTimestamps}

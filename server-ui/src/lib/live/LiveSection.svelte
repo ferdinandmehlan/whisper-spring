@@ -33,7 +33,7 @@
   </div>
   <div class="level" aria-hidden="true">
     {#each Array.from({ length: TICKS }, (_, index) => index) as tick (tick)}
-      <span class="tick" class:on={tick < lit}></span>
+      <span class={['tick', { on: tick < lit }]}></span>
     {/each}
   </div>
 </section>

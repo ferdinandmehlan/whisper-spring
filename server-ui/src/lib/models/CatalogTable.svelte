@@ -11,7 +11,7 @@
 
 <ul class="list">
   {#each models.list as model (model.id)}
-    <li class="row" class:active={model.id === models.active}>
+    <li class={['row', { active: model.id === models.active }]}>
       <div class="col-name">
         <span class="name app-mono">{model.id}</span>
       </div>

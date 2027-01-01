@@ -28,15 +28,14 @@
       {#each recent as run (run.id)}
         <li>
           <a
-            class="item recent-item"
-            class:active={activeRunId === run.id}
+            class={['item recent-item', { active: activeRunId === run.id }]}
             aria-current={activeRunId === run.id ? 'page' : undefined}
             href={resolve('/transcription/[id]', { id: run.id })}
             title={`${run.fileName} · ${formatDateTime(run.createdAt)}`}
           >
             <Icon name="transcribe" size={15} />
             <span class="label">{run.fileName}</span>
-            <span class="time app-mono" class:live={isLive(run.status)}>
+            <span class={['time app-mono', { live: isLive(run.status) }]}>
               {formatRelative(run.createdAt)}
             </span>
           </a>

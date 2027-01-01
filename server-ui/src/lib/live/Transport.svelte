@@ -5,8 +5,7 @@
 
 <div class="transport">
   <button
-    class="rec"
-    class:recording={live.isRecording}
+    class={['rec', { recording: live.isRecording }]}
     aria-label={live.isRecording ? 'Stop recording' : 'Start recording'}
     title={live.isRecording ? 'Stop recording' : 'Start recording'}
     disabled={live.isConnecting}
